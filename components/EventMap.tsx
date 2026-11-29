@@ -19,6 +19,7 @@ interface Event {
   next_date: string
   next_start_time: string | null
   next_end_time: string | null
+  dates?: { date: string; start_time: string | null }[]
   schedule_type: string
   venue_name: string | null
   city: string | null
@@ -238,11 +239,21 @@ export default function EventMap() {
   const effectiveCenter = urlCenter ?? userPosition
 
   const filtered = useMemo(() => {
+    // 2026-11-29 (B57e): filtr dnia sprawdza WSZYSTKIE nadchodzące terminy (ev.dates z
+    // getPublishedEvents), nie tylko najbliższy (next_date). Gdy dates brakuje, działa jak dawniej.
+    const dayOn = urlTime === 'dzis' || urlTime === 'jutro' || urlTime === 'weekend' || (urlTime === 'custom' && !!customDate)
+    const dayMatches = (d: string) =>
+      urlTime === 'dzis' ? isToday(d)
+      : urlTime === 'jutro' ? isTomorrow(d)
+      : urlTime === 'weekend' ? isThisWeekend(d)
+      : isSameLocalDate(d, customDate)
+    const matchTerm = (ev: Event) => {
+      if (!dayOn) return null
+      const terms = ev.dates && ev.dates.length > 0 ? ev.dates : [{ date: ev.next_date, start_time: ev.next_start_time }]
+      return terms.find(t => dayMatches(t.date)) ?? null
+    }
     return events.filter(ev => {
-      if (urlTime === 'dzis'    && !isToday(ev.next_date))       return false
-      if (urlTime === 'jutro'   && !isTomorrow(ev.next_date))    return false
-      if (urlTime === 'weekend' && !isThisWeekend(ev.next_date)) return false
-      if (urlTime === 'custom' && customDate && !isSameLocalDate(ev.next_date, customDate)) return false
+      if (dayOn && !matchTerm(ev)) return false
       // Znormalizowane porównanie — wcześniej porównywało surowe ev.category
       // (np. "culture"/"Kultura") wprost z kanonicznym kluczem przycisku
       // filtra, więc kategorie zapisane w innym formacie nie pasowały mimo
@@ -257,6 +268,10 @@ export default function EventMap() {
         if (haversineKm(effectiveCenter[0], effectiveCenter[1], ev.latitude, ev.longitude) > effectiveRadius) return false
       }
       return true
+    }).map(ev => {
+      // Popup pokazuje dzień wybrany przez użytkownika, a nie najbliższy termin.
+      const t = matchTerm(ev)
+      return t ? { ...ev, next_date: t.date, next_start_time: t.start_time } : ev
     })
   }, [events, urlTime, activeCategories, urlQ, urlRadius, effectiveCenter, customDate, radiusValue])
 

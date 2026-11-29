@@ -8,6 +8,15 @@ import { supabase } from "@/lib/supabase"
 import { normalizeCategory, CATEGORY_LABELS } from "@/lib/eventCategory"
 import { isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, pluralWydarzenia } from "@/lib/eventFormat"
 
+// 2026-11-29 (B57e): każde wydarzenie niesie listę WSZYSTKICH nadchodzących terminów (dates,
+// z getPublishedEvents), nie tylko najbliższy. Filtr dnia sprawdza je wszystkie.
+type GridTerm = { date: string; start_time: string | null }
+type GridEvent = EventData & { dates?: GridTerm[] }
+
+function formatLongDate(d: string): string {
+  return new Date(d).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" })
+}
+
 const CATEGORIES = ["kultura", "muzyka", "sport", "festyny", "targi", "jedzenie"]
 
 const DATE_FILTERS = [
@@ -86,9 +95,7 @@ function mapEvents(
       id: e.id,
       slug: e.slug,
       title: e.title,
-      date: e.next_date ? new Date(e.next_date).toLocaleDateString("pl-PL", {
-        day: "numeric", month: "long", year: "numeric",
-      }) : "",
+      date: e.next_date ? formatLongDate(e.next_date) : "",
       start_date: e.next_date,
       start_time: e.next_start_time ?? null,
       schedule_type: e.schedule_type,
@@ -112,6 +119,7 @@ function mapEvents(
       organizer_name: e.organizer_name ?? null,
       address: e.address ?? null,
       schedule: e.schedule ?? null,
+      dates: Array.isArray(e.dates) ? e.dates : [],
     }))
 }
 
@@ -141,7 +149,7 @@ export function EventsGrid({ initialEvents }: { initialEvents?: any[] }) {
   // razu je zmapuj i pokaż — zero pustego stanu "Ładowanie..." na starcie.
   // Jeśli SSR się wywalił (initialEvents === undefined), zostaje pusta
   // tablica i normalny fetch po stronie klienta jak dawniej.
-  const [events, setEvents] = useState<EventData[]>(() =>
+  const [events, setEvents] = useState<GridEvent[]>(() =>
     initialEvents ? mapEvents(initialEvents, { filterLat, filterLng, filterRadius, hasLocationFilter, q }) : []
   )
   const [radiusUsed, setRadiusUsed] = useState<number>(() =>
@@ -235,25 +243,38 @@ export function EventsGrid({ initialEvents }: { initialEvents?: any[] }) {
   // Celowo BEZ filtra kategorii, i celowo BEZ filtra promienia — promień
   // jest już zastosowany po stronie serwera (loadEvents/filterRadius), więc
   // `events` tutaj to zbiór już przefiltrowany po lokalizacji.
-  const passesNonCategoryFilters = (e: (typeof events)[number]) => {
+  const dayFilterOn = activeDate !== "all" && !(activeDate === "custom" && !customDate)
+  const dayMatches = (d: string) =>
+    activeDate === "today" ? isToday(d)
+    : activeDate === "tomorrow" ? isTomorrow(d)
+    : activeDate === "weekend" ? isThisWeekend(d)
+    : isSameLocalDate(d, customDate)
+  // Pierwszy termin wydarzenia pasujący do wybranego dnia (albo null). Gdy dates brakuje
+  // (np. błąd zapytania o terminy), działa jak dawniej: po najbliższym terminie.
+  const matchTerm = (e: GridEvent): GridTerm | null => {
+    if (!dayFilterOn || !e.start_date) return null
+    const terms = e.dates && e.dates.length > 0 ? e.dates : [{ date: e.start_date, start_time: e.start_time ?? null }]
+    return terms.find((t) => dayMatches(t.date)) ?? null
+  }
+
+  const passesNonCategoryFilters = (e: GridEvent) => {
     const matchQ = q ? matchesQuery(e, q) : true
-    const matchDate = (() => {
-      if (!e.start_date) return true
-      if (activeDate === "today") return isToday(e.start_date)
-      if (activeDate === "tomorrow") return isTomorrow(e.start_date)
-      if (activeDate === "weekend") return isThisWeekend(e.start_date)
-      if (activeDate === "custom" && customDate) return isSameLocalDate(e.start_date, customDate)
-      return true
-    })()
+    const matchDate = !dayFilterOn || !e.start_date || matchTerm(e) !== null
     return matchQ && matchDate
   }
 
-  const filtered = events.filter((e) => {
-    const matchCat = activeCategory
-      ? normalizeCategory(e.category) === activeCategory
-      : true
-    return passesNonCategoryFilters(e) && matchCat
-  })
+  const filtered = events
+    .filter((e) => {
+      const matchCat = activeCategory
+        ? normalizeCategory(e.category) === activeCategory
+        : true
+      return passesNonCategoryFilters(e) && matchCat
+    })
+    // Karta pokazuje dzień wybrany przez użytkownika (np. 14 grudnia), a nie najbliższy termin.
+    .map((e) => {
+      const t = matchTerm(e)
+      return t ? { ...e, start_date: t.date, start_time: t.start_time, date: formatLongDate(t.date) } : e
+    })
 
   // 2026-09-27: kolejność pigułek kategorii odzwierciedla, ile wydarzeń jest
   // w KAŻDEJ z nich przy obecnym promieniu/dacie/wyszukiwaniu — malejąco po
