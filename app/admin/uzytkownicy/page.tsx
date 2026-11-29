@@ -16,6 +16,7 @@ interface UserRow {
   id: string
   email: string
   role: string
+  organization_name?: string | null
   created_at: string
 }
 
@@ -122,6 +123,12 @@ export default function AdminUzytkownicy() {
                     >
                       {u.email}
                     </Link>
+                    {/* B59: nazwa organizacji z profilu. Organizator bez nazwy dostaje żółtą adnotację, żeby było widać, komu brakuje danych. */}
+                    {u.organization_name ? (
+                      <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.organization_name}</div>
+                    ) : u.role === "organizer" ? (
+                      <div style={{ fontSize: "0.75rem", color: "#d97706" }}>brak nazwy organizacji w profilu</div>
+                    ) : null}
                     <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>Dołączył {fmtDate(u.created_at)}</div>
                   </div>
                   <span style={{ padding: "3px 10px", borderRadius: 20, fontSize: "0.75rem", fontWeight: 600, background: current.bg, color: current.color, flexShrink: 0 }}>
