@@ -18,6 +18,7 @@ import { toggleBoldSelection } from "@/lib/eventFormat"
 import { geocodeAddress } from "@/lib/geocodeAddress"
 import { countryOptions, normalizeCountry, DEFAULT_COUNTRY } from "@/lib/countries"
 import { revalidateHome } from "@/lib/revalidateHome"
+import { findDuplicateCandidates, type DuplicateCandidate } from "@/lib/duplicateCandidates"
 
 const CATEGORIES = ["festyny","kultura","muzyka","sport","targi","jedzenie"]
 const CATEGORY_LABELS: Record<string,string> = {
@@ -125,6 +126,10 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
   const [section, setSection] = useState("basic")
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState("")
+  // 2026-11-29 (B58): ostrzeżenie o możliwym duplikacie przy DODAWANIU nowego wydarzenia (nie przy edycji).
+  // dupStatus pamięta, jakim przyciskiem zapisywano (szkic / publikacja), żeby "zapisz mimo to" zrobiło to samo.
+  const [dupes, setDupes] = useState<DuplicateCandidate[] | null>(null)
+  const [dupStatus, setDupStatus] = useState<string | undefined>(undefined)
   // 2026-09-29: licznik wyświetleń — tylko do wyświetlenia, nie edytowalne,
   // stąd osobny stan zamiast dokładania pola do `form`.
   const [viewCount, setViewCount] = useState<number | null>(null)
@@ -150,6 +155,7 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
   // Terminy są źródłem prawdy dla dat; start_date/end_date wyliczamy z nich,
   // żeby reszta apki (karty, filtry, podgląd) czytała jak dotąd — bez migracji.
   function applyDates(next: DateEntry[]) {
+    setDupes(null)
     setDates(next.length ? next : [{ date:"", from:"", to:"" }])
     const valid = next.filter(d => d.date).sort((a,b) => a.date.localeCompare(b.date))
     if (!valid.length) {
@@ -236,6 +242,7 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>) => {
     const { name, value, type } = e.target
+    if (name === "title") setDupes(null)
     const checked = (e.target as HTMLInputElement).checked
     setForm(prev => ({
       ...prev,
@@ -507,7 +514,7 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
     if (e.target) e.target.value = ""
   }
 
-  const handleSave = async (statusOverride?: string) => {
+  const handleSave = async (statusOverride?: string, skipDup = false) => {
     // Walidacja: przynajmniej JEDEN termin z serii musi być w przyszłości —
     // nie blokujemy publikacji, jeśli tylko PIERWSZY termin (form.start_date)
     // już minął, bo eventy cykliczne w trakcie sezonu mają to normalnie
@@ -543,6 +550,29 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
       setSection("basic")
       return
     }
+    // B58: ostrzeżenie o duplikacie (tylko nowe wydarzenie). To tylko ostrzeżenie, decyzja zostaje po stronie
+    // admina; błąd zapytania nie blokuje zapisu. Opis zasad: lib/duplicateCandidates.ts.
+    if (!eventId && !skipDup) {
+      setSaving(true)
+      setMsg("Sprawdzam duplikaty...")
+      const myLat = form.latitude ? parseFloat(form.latitude) : NaN
+      const myLon = form.longitude ? parseFloat(form.longitude) : NaN
+      const found = await findDuplicateCandidates(
+        form.title,
+        dates.filter(d => d.date).map(d => d.date),
+        { lat: Number.isFinite(myLat) ? myLat : null, lon: Number.isFinite(myLon) ? myLon : null, city: form.city || "" },
+        "staff"
+      )
+      if (found.length > 0) {
+        setDupes(found)
+        setDupStatus(statusOverride)
+        setMsg("")
+        setSaving(false)
+        window.scrollTo({ top: 0, behavior: "smooth" })
+        return
+      }
+    }
+    setDupes(null)
     setSaving(true)
     setMsg("Zapisywanie...")
     const start = form.start_date && form.start_time ? form.start_date + "T" + form.start_time : form.start_date
@@ -766,6 +796,51 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
             👁 Podgląd
           </button>
         </div>
+
+        {/* B58: ostrzeżenie o możliwym duplikacie (tylko przy dodawaniu nowego wydarzenia) */}
+        {dupes && dupes.length > 0 && (
+          <div role="alert" style={{ margin:"20px 32px 0", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:12, padding:"14px 16px" }}>
+            <p style={{ margin:"0 0 10px", fontWeight:700, fontSize:14, color:"#92400e" }}>
+              ⚠️ {dupes.length === 1 ? "Takie wydarzenie już jest w Evently" : "Podobne wydarzenia już są w Evently"}
+            </p>
+            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              {dupes.map(d => {
+                const thumb = d.image_url || d.cover_image_url
+                const statusLabel = d.status === "published" ? "Opublikowane" : d.status === "pending" ? "Oczekujące" : d.status === "draft" ? "Szkic" : d.status
+                return (
+                  <div key={d.id} style={{ display:"flex", alignItems:"center", gap:12, background:"white", border:"1px solid #fde68a", borderRadius:10, padding:"8px 10px" }}>
+                    {thumb
+                      ? <img src={thumb} alt="" width={48} height={48} style={{ width:48, height:48, objectFit:"cover", borderRadius:8, flexShrink:0 }} />
+                      : <div style={{ width:48, height:48, borderRadius:8, background:"#f3f4f6", flexShrink:0 }} />}
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <div style={{ fontWeight:600, fontSize:14, color:"#111827", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{d.title}</div>
+                      <div style={{ fontSize:12, color:"#6b7280", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                        {[statusLabel, d.city, d.venue_name].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    <a href={`/admin/wydarzenia?id=${d.id}`} target="_blank" rel="noopener noreferrer"
+                      style={{ fontSize:13, fontWeight:600, color:"#16a34a", textDecoration:"none", whiteSpace:"nowrap", padding:"6px 4px" }}>
+                      Otwórz ↗
+                    </a>
+                  </div>
+                )
+              })}
+            </div>
+            <p style={{ margin:"12px 0", fontSize:13, color:"#78350f", lineHeight:1.5 }}>
+              Jeśli to to samo wydarzenie, nie dodawaj go drugi raz (otwórz istniejące i je popraw). Jeśli inne (np. inna godzina albo miejsce), zapisz mimo to.
+            </p>
+            <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+              <button type="button" onClick={() => setDupes(null)}
+                style={{ padding:"9px 16px", background:"white", border:"1px solid #e5e7eb", borderRadius:8, cursor:"pointer", fontWeight:600, fontSize:13, color:"#374151" }}>
+                Wróć do formularza
+              </button>
+              <button type="button" disabled={saving} onClick={() => handleSave(dupStatus, true)}
+                style={{ padding:"9px 16px", background:"#16a34a", color:"white", border:"none", borderRadius:8, cursor:"pointer", fontWeight:600, fontSize:13, opacity: saving ? 0.7 : 1 }}>
+                To inne wydarzenie, zapisz mimo to
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Skaner AI */}
         <div className="admin-scanner" style={{ margin:"20px 32px", background:"#f0fdf4", border:"1.5px dashed #16a34a", borderRadius:12, padding:"14px 20px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
