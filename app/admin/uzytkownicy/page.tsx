@@ -17,7 +17,24 @@ interface UserRow {
   email: string
   role: string
   organization_name?: string | null
+  avatar_url?: string | null
   created_at: string
+}
+
+// B59b: logo organizatora z profilu (avatar_url). Gdy go nie ma albo się nie wczyta, kafelek z inicjałem w kolorze roli.
+function Avatar({ url, label, bg, color }: { url?: string | null; label: string; bg: string; color: string }) {
+  const [failed, setFailed] = useState(false)
+  const initial = (label.trim()[0] || "?").toUpperCase()
+  const box: React.CSSProperties = { width: 48, height: 48, borderRadius: 12, flexShrink: 0, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }
+  if (url && !failed) {
+    return (
+      <div style={{ ...box, background: "white", border: "1px solid #e5e7eb" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="" onError={() => setFailed(true)} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+      </div>
+    )
+  }
+  return <div style={{ ...box, background: bg, color, fontWeight: 800, fontSize: "1.1rem" }}>{initial}</div>
 }
 
 export default function AdminUzytkownicy() {
@@ -100,7 +117,7 @@ export default function AdminUzytkownicy() {
 
       <main className="admin-users-main" style={{ flex: 1, padding: "1.5rem", minWidth: 0 }}>
         <h1 style={{ fontSize: "1.5rem", fontWeight: 800, margin: "0 0 4px", color: "#111827" }}>Użytkownicy</h1>
-        <p style={{ color: "#6b7280", fontSize: "0.9rem", margin: "0 0 1.5rem" }}>E-mail i rola w jednym miejscu, bez przełączania się między zakładkami Supabase.</p>
+        <p style={{ color: "#6b7280", fontSize: "0.9rem", margin: "0 0 1.5rem" }}>Logo, nazwa organizacji, e-mail i rola w jednym miejscu, bez przełączania się między zakładkami Supabase.</p>
 
         {loading ? (
           <p style={{ color: "#6b7280" }}>Ładowanie...</p>
@@ -113,23 +130,28 @@ export default function AdminUzytkownicy() {
               const editing = pendingRole[u.id] !== undefined
               const isSelf = u.id === currentUserId
               return (
-                <div key={u.id} className="admin-user-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderBottom: "1px solid #f3f4f6" }}>
-                  <div className="admin-user-email-block" style={{ flex: 1, minWidth: 0 }}>
-                    <Link
-                      href={`/admin/organizator/${u.id}`}
-                      style={{ fontSize: "0.9rem", color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", textDecoration: "none" }}
-                      onMouseEnter={e => (e.currentTarget.style.textDecoration = "underline")}
-                      onMouseLeave={e => (e.currentTarget.style.textDecoration = "none")}
-                    >
-                      {u.email}
-                    </Link>
-                    {/* B59: nazwa organizacji z profilu. Organizator bez nazwy dostaje żółtą adnotację, żeby było widać, komu brakuje danych. */}
-                    {u.organization_name ? (
-                      <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "#374151", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.organization_name}</div>
-                    ) : u.role === "organizer" ? (
-                      <div style={{ fontSize: "0.75rem", color: "#d97706" }}>brak nazwy organizacji w profilu</div>
-                    ) : null}
-                    <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>Dołączył {fmtDate(u.created_at)}</div>
+                <div key={u.id} className="admin-user-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderBottom: "1px solid #f3f4f6" }}>
+                  <div className="admin-user-email-block" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12 }}>
+                    <Avatar url={u.avatar_url} label={u.organization_name || u.email} bg={current.bg} color={current.color} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      {/* Nazwa organizacji jest główną etykietą, a e-mail (login konta) drugorzędnym podpisem.
+                          Konto bez nazwy pokazuje e-mail jako główną etykietę; organizator bez nazwy dostaje adnotację. */}
+                      <Link
+                        href={`/admin/organizator/${u.id}`}
+                        style={{ fontSize: u.organization_name ? "0.95rem" : "0.9rem", fontWeight: u.organization_name ? 700 : 500, color: "#111827", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", textDecoration: "none" }}
+                        onMouseEnter={e => (e.currentTarget.style.textDecoration = "underline")}
+                        onMouseLeave={e => (e.currentTarget.style.textDecoration = "none")}
+                      >
+                        {u.organization_name || u.email}
+                      </Link>
+                      {u.organization_name && (
+                        <div style={{ fontSize: "0.78rem", color: "#6b7280", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email}</div>
+                      )}
+                      {!u.organization_name && u.role === "organizer" && (
+                        <div style={{ fontSize: "0.75rem", color: "#d97706" }}>brak nazwy organizacji w profilu</div>
+                      )}
+                      <div style={{ fontSize: "0.72rem", color: "#9ca3af" }}>Dołączył {fmtDate(u.created_at)}</div>
+                    </div>
                   </div>
                   <span style={{ padding: "3px 10px", borderRadius: 20, fontSize: "0.75rem", fontWeight: 600, background: current.bg, color: current.color, flexShrink: 0 }}>
                     {current.label}
