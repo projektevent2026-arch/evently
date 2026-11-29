@@ -4,7 +4,7 @@ import { matchesQuery } from '@/lib/searchEvent'
 import { useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
+import Image, { getImageProps } from 'next/image'
 import { useFavorites } from '@/hooks/useFavorites'
 import PosterModal from '@/components/PosterModal'
 import { dateBadgeParts, isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, formatDist, pluralWydarzenia } from '@/lib/eventFormat'
@@ -20,6 +20,7 @@ interface Event {
   next_date: string
   next_start_time: string | null
   next_end_time: string | null
+  dates?: { date: string; start_time: string | null }[]
   schedule_type: string
   location_name: string | null
   venue_name: string | null
@@ -250,6 +251,19 @@ function CityDropdown({ city, onClose, onSelectGPS, onSelectCity, radius, onSetR
   )
 }
 
+// Rozgrzewa obraz hero strony wydarzenia: to samo żądanie, które potem zrobi EventHero
+// (te same sizes i ten sam srcSet, więc przeglądarka wybiera ten sam adres /_next/image).
+function warmHero(src?: string | null) {
+  if (!src || typeof window === 'undefined') return
+  try {
+    const { props } = getImageProps({ src, alt: '', fill: true, sizes: '100vw' })
+    const im = new window.Image()
+    im.sizes = '100vw'
+    if (props.srcSet) im.srcset = props.srcSet
+    im.src = props.src
+  } catch {}
+}
+
 function EventCard({ event, distance }: { event: Event; distance: number | null }) {
   const [posterSrc, setPosterSrc] = useState<string | null>(null)
   // Ulubione na localStorage — bez kont.
@@ -266,7 +280,7 @@ function EventCard({ event, distance }: { event: Event; distance: number | null 
   return (
     <>
       {posterSrc && <PosterModal src={posterSrc} onClose={() => setPosterSrc(null)} />}
-      <Link href={`/events/${event.id}`} onClick={rememberHomeState} className="block mb-3">
+      <Link href={`/events/${event.id}`} onClick={(e) => { rememberHomeState(e); if (!e.defaultPrevented) warmHero(event.cover_image_url) }} className="block mb-3">
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden">
           <div className="p-3">
             <div className="flex items-start justify-between mb-2">
@@ -631,6 +645,22 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
   const expanded = !cityUnknown && !isSearching && radius === 50 && countWithin(50) === 0
   const effRadius = expanded ? RADIUS_FALLBACK : radius
 
+  // 2026-11-29 (B57): filtr dnia sprawdza WSZYSTKIE nadchodzące terminy wydarzenia
+  // (e.dates z getPublishedEvents), nie tylko najbliższy (next_date). Wydarzenie
+  // z terminami 10, 14, 16 i 20 grudnia ma się pokazać po wybraniu każdego z tych dni.
+  // Gdy dates brakuje (np. błąd zapytania o terminy), działa jak dawniej: po next_date.
+  const dayFilterOn = activeDate !== 'all' && !(activeDate === 'custom' && !customDate)
+  const dayMatches = (d: string) =>
+    activeDate === 'today' ? isToday(d)
+    : activeDate === 'tomorrow' ? isTomorrow(d)
+    : activeDate === 'weekend' ? isThisWeekend(d)
+    : isSameLocalDate(d, customDate)
+  const matchTerm = (e: { dates?: { date: string; start_time: string | null }[]; next_date: string; next_start_time: string | null }) => {
+    if (!dayFilterOn) return null
+    const terms = e.dates && e.dates.length > 0 ? e.dates : [{ date: e.next_date, start_time: e.next_start_time }]
+    return terms.find(t => dayMatches(t.date)) ?? null
+  }
+
   // Filtry wspólne dla listy I dla liczenia kategorii (patrz categoryCounts
   // niżej) — wydzielone, żeby nie utrzymywać dwóch kopii tych samych
   // czterech warunków. Celowo BEZ filtra kategorii — to jest właśnie ta
@@ -641,16 +671,18 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
     // masz ją znaleźć niezależnie od odległości. Dystans dalej liczy się na karcie.
     if (cityUnknown && !isSearching) return false
     if (!isSearching && e.distance !== null && e.distance > effRadius) return false
-    if (activeDate === 'today' && !isToday(e.next_date)) return false
-    if (activeDate === 'tomorrow' && !isTomorrow(e.next_date)) return false
-    if (activeDate === 'weekend' && !isThisWeekend(e.next_date)) return false
-    if (activeDate === 'custom' && customDate && !isSameLocalDate(e.next_date, customDate)) return false
+    if (dayFilterOn && !matchTerm(e)) return false
     if (search.trim() && !matchesQuery(e, search)) return false
     return true
   }
 
   const filtered = withDistance
     .filter(e => passesNonCategoryFilters(e) && (activeCategory === 'all' || normalizeCategory(e.category) === activeCategory))
+    // Karta ma pokazać dzień, który użytkownik wybrał (np. 14 gru), a nie najbliższy termin (10 gru).
+    .map(e => {
+      const t = matchTerm(e)
+      return t ? { ...e, next_date: t.date, next_start_time: t.start_time } : e
+    })
     // 2026-10-29 (B28): kolejność zależy od tego, czy wybrano datę.
     //  - "Wszystkie" (bez wybranej daty): po NAJBLIŻSZYM TERMINIE, przy tym samym terminie po odległości.
     //    Wcześniej lista była zawsze sortowana po odległości, więc wydarzenia z 31 grudnia stały nad tymi z tego tygodnia.

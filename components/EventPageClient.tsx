@@ -102,6 +102,7 @@ export default function EventPageClient({ slug, initialEvent }: { slug: string; 
           interested: 0,
           category: ev.category || "Inne",
           price: ev.is_free ? "Wstęp wolny" : "Wstęp płatny",
+          is_free: !!ev.is_free,
         }))
         setSimilarEvents(mapped)
       }
