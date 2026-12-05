@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 
 interface ScheduleItem {
   time: string
@@ -21,8 +21,35 @@ interface ScheduleEditorProps {
   onChange: (days: ScheduleDay[]) => void
 }
 
+// Strzałka ▲ / ▼ przy punkcie programu. Wyszarzona, gdy punkt jest pierwszy (▲) albo ostatni (▼).
+const arrowStyle = (disabled: boolean): React.CSSProperties => ({
+  background: 'none',
+  border: 'none',
+  cursor: disabled ? 'default' : 'pointer',
+  color: disabled ? '#d1d5db' : '#6b7280',
+  padding: 4,
+  lineHeight: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+})
+
 export default function ScheduleEditor({ value, onChange }: ScheduleEditorProps) {
   const [activeDay, setActiveDay] = useState(0)
+
+  // B69: po przesunięciu punktu fokus idzie za nim (na jego strzałkę w nowym miejscu),
+  // żeby można było klikać ▲ / ▼ kilka razy z rzędu bez szukania punktu na ekranie.
+  const focusAfterMove = useRef<{ index: number; dir: -1 | 1 } | null>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  useEffect(() => {
+    const f = focusAfterMove.current
+    if (!f) return
+    focusAfterMove.current = null
+    const last = (value[activeDay]?.items.length ?? 0) - 1
+    const wanted = f.dir === -1 ? (f.index > 0 ? 'up' : 'down') : (f.index < last ? 'down' : 'up')
+    btnRefs.current[`${wanted}-${f.index}`]?.focus()
+  }, [value, activeDay])
 
   const addDay = () => {
     const newDay: ScheduleDay = {
@@ -64,6 +91,18 @@ export default function ScheduleEditor({ value, onChange }: ScheduleEditorProps)
     onChange(updated)
   }
 
+  // B69: ręczna zmiana kolejności. Zamienia punkt z sąsiednim, tylko w obrębie tego samego dnia.
+  // Nic nie sortuje automatycznie: kolejność wybrana strzałkami jest wiążąca.
+  const moveItem = (dayIndex: number, itemIndex: number, dir: -1 | 1) => {
+    const day = value[dayIndex]
+    const target = itemIndex + dir
+    if (!day || target < 0 || target >= day.items.length) return
+    const items = [...day.items]
+    ;[items[itemIndex], items[target]] = [items[target], items[itemIndex]]
+    focusAfterMove.current = { index: target, dir }
+    onChange(value.map((d, i) => (i === dayIndex ? { ...d, items } : d)))
+  }
+
   if (value.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: '1rem', border: '1px dashed #d1d5db', borderRadius: 8 }}>
@@ -76,6 +115,7 @@ export default function ScheduleEditor({ value, onChange }: ScheduleEditorProps)
   }
 
   const currentDay = value[activeDay]
+  const lastIndex = currentDay.items.length - 1
 
   return (
     <div style={{ border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'hidden' }}>
@@ -140,9 +180,34 @@ export default function ScheduleEditor({ value, onChange }: ScheduleEditorProps)
               />
             </div>
 
-            <button type="button" onClick={() => removeItem(activeDay, j)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 4, flexShrink: 0 }}>
-              <Trash2 size={14} />
-            </button>
+            {/* Kolejność (▲ ▼) i usuwanie, jedna wąska kolumna po prawej */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+              <button
+                type="button"
+                ref={el => { btnRefs.current[`up-${j}`] = el }}
+                onClick={() => moveItem(activeDay, j, -1)}
+                disabled={j === 0}
+                aria-label="Przesuń punkt programu wyżej"
+                title="Wyżej"
+                style={arrowStyle(j === 0)}
+              >
+                <ChevronUp size={18} />
+              </button>
+              <button
+                type="button"
+                ref={el => { btnRefs.current[`down-${j}`] = el }}
+                onClick={() => moveItem(activeDay, j, 1)}
+                disabled={j === lastIndex}
+                aria-label="Przesuń punkt programu niżej"
+                title="Niżej"
+                style={arrowStyle(j === lastIndex)}
+              >
+                <ChevronDown size={18} />
+              </button>
+              <button type="button" onClick={() => removeItem(activeDay, j)} aria-label="Usuń punkt programu" title="Usuń" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 4, lineHeight: 0, display: 'flex' }}>
+                <Trash2 size={14} />
+              </button>
+            </div>
           </div>
         ))}
 
