@@ -410,13 +410,9 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
   // (inny komponent na tej samej stronie) trzyma to samo w URL i przez to
   // przetrwa odświeżenie — tu robimy to przez localStorage, bo ten komponent
   // nie operuje na parametrach URL.
-  const [radius, setRadius] = useState(() => {
-    // Domyślny promień 50 km (było 25): Puńsk (27,5 km), Sejny (27 km) i Augustów (30 km) leżą poza 25 km od Suwałk, więc ich wydarzenia były domyślnie niewidoczne.
-    if (typeof window === 'undefined') return 50
-    const saved = localStorage.getItem('evently_radius')
-    const parsed = saved ? parseInt(saved, 10) : NaN
-    return [5, 10, 25, 50].includes(parsed) ? parsed : 50
-  })
+  // Domyślny promień 50 km (było 25): Pułsk (27,5 km), Sejny (27 km) i Augustów (30 km) leżą poza 25 km od Suwałk, więc ich wydarzenia były domyślnie niewidoczne.
+  // Zapisaną wartość wczytuje useLayoutEffect niżej. Czytanie localStorage w inicjalizatorze dawało hydration mismatch (serwer 50, klient np. 25).
+  const [radius, setRadius] = useState(50)
   const [activeDate, setActiveDate] = useState<'all'|'today'|'tomorrow'|'weekend'|'custom'>('all')
   const [customDate, setCustomDate] = useState('')
   const [activeCategory, setActiveCategory] = useState('all')
@@ -434,6 +430,10 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
       setCustomDate(saved.customDate)
       setSearch(saved.search)
     }
+    try {
+      const parsed = parseInt(localStorage.getItem('evently_radius') ?? '', 10)
+      if ([5, 10, 25, 50].includes(parsed)) setRadius(parsed)
+    } catch {}
     setFiltersLoaded(true)
   }, [])
 
@@ -464,8 +464,9 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
   }, [filtersLoaded, loading])
 
   useEffect(() => {
-    localStorage.setItem('evently_radius', String(radius))
-  }, [radius])
+    if (!filtersLoaded) return
+    try { localStorage.setItem('evently_radius', String(radius)) } catch {}
+  }, [filtersLoaded, radius])
 
   const effLat = gpsActive ? userLat : (cityCoords?.[0] ?? null)
   const effLon = gpsActive ? userLon : (cityCoords?.[1] ?? null)
