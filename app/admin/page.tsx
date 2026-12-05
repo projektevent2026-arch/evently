@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { revalidateHome } from "@/lib/revalidateHome"
@@ -54,6 +54,92 @@ const SOURCE_LABELS: Record<string, { label: string; color: string; bg: string }
   organizer: { label: "Organizator", color: "#7c3aed", bg: "#f5f3ff" },
 }
 
+// ── B58: wykrywanie możliwych duplikatów ────────────────────────────────
+// Dwa wydarzenia to "możliwy duplikat", gdy mają wspólny dzień ORAZ:
+//  - ten sam albo bardzo podobny tytuł (min. 75% wspólnych słów), albo
+//  - to samo miejsce (do 150 m albo ta sama nazwa lokalu w tym samym mieście)
+//    i choć trochę podobny tytuł (min. 34% wspólnych słów).
+// Pomija kosz i archiwum. To tylko podpowiedź dla admina, niczego nie usuwa.
+function dupNorm(s: string): string {
+  return (s || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim()
+}
+function dupTokens(title: string): Set<string> {
+  // bez lat (2026) i dopisku "kopia" z przycisku Duplikuj
+  return new Set(dupNorm(title).split(" ").filter(w => w.length >= 3 && w !== "kopia" && !/^\d{4}$/.test(w)))
+}
+function dupDates(e: any): string[] {
+  const fromTerms: string[] = (e.event_dates || []).map((d: any) => d.date).filter(Boolean)
+  if (fromTerms.length > 0) return fromTerms
+  return e.start_date ? [String(e.start_date).slice(0, 10)] : []
+}
+function dupSim(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0
+  let inter = 0
+  a.forEach(w => { if (b.has(w)) inter++ })
+  return inter / (a.size + b.size - inter)
+}
+function dupKm(a: any, b: any): number | null {
+  if (a.latitude == null || a.longitude == null || b.latitude == null || b.longitude == null) return null
+  const R = 6371, rad = Math.PI / 180
+  const dLat = (b.latitude - a.latitude) * rad
+  const dLon = (b.longitude - a.longitude) * rad
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(x))
+}
+function dupSamePlace(a: any, b: any): boolean {
+  const km = dupKm(a, b)
+  if (km !== null && km <= 0.15) return true
+  const va = dupNorm(a.venue_name || "")
+  return va.length >= 4 && va === dupNorm(b.venue_name || "") && dupNorm(a.city || "") === dupNorm(b.city || "")
+}
+// Zwraca mapę: id wydarzenia -> klucz grupy (tylko dla wydarzeń z możliwym duplikatem).
+function findDuplicates(list: any[]): Map<string, string> {
+  const live = list.filter(e => e.deleted_at === null && e.status !== "archived")
+  const tok = new Map<string, Set<string>>()
+  const title = new Map<string, string>()
+  const byDate = new Map<string, any[]>()
+  for (const e of live) {
+    tok.set(e.id, dupTokens(e.title))
+    title.set(e.id, dupNorm(e.title))
+    for (const d of new Set(dupDates(e))) {
+      const arr = byDate.get(d)
+      if (arr) arr.push(e)
+      else byDate.set(d, [e])
+    }
+  }
+  const parent = new Map<string, string>()
+  const find = (x: string): string => {
+    let r = x
+    while ((parent.get(r) ?? r) !== r) r = parent.get(r) as string
+    parent.set(x, r)
+    return r
+  }
+  const touched = new Set<string>()
+  const seen = new Set<string>()
+  byDate.forEach(group => {
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const a = group[i], b = group[j]
+        const key = a.id < b.id ? a.id + "|" + b.id : b.id + "|" + a.id
+        if (seen.has(key)) continue
+        seen.add(key)
+        const ta = title.get(a.id) as string, tb = title.get(b.id) as string
+        const sim = dupSim(tok.get(a.id) as Set<string>, tok.get(b.id) as Set<string>)
+        const same = (ta !== "" && ta === tb) || sim >= 0.75 || (sim >= 0.34 && dupSamePlace(a, b))
+        if (!same) continue
+        const ra = find(a.id), rb = find(b.id)
+        if (ra !== rb) parent.set(ra < rb ? rb : ra, ra < rb ? ra : rb)
+        touched.add(a.id)
+        touched.add(b.id)
+      }
+    }
+  })
+  const out = new Map<string, string>()
+  touched.forEach(id => out.set(id, find(id)))
+  return out
+}
+
 export default function AdminPage() {
   const router = useRouter()
   const [events, setEvents] = useState<any[]>([])
@@ -99,10 +185,14 @@ export default function AdminPage() {
   const norm = (s: string) =>
     s.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 
+  // B58: wydarzenia z możliwym duplikatem (id -> klucz grupy), liczone raz na zmianę listy.
+  const dupMap = useMemo(() => findDuplicates(events), [events])
+
   const filtered = events
     .filter(e => !onlyMine || e.created_by === currentUserId)
     .filter(e => filterStatus === "trash" ? e.deleted_at !== null : e.deleted_at === null)
-    .filter(e => filterStatus === "all" || filterStatus === "trash" || e.status === filterStatus)
+    .filter(e => filterStatus === "all" || filterStatus === "trash" || filterStatus === "dups" || e.status === filterStatus)
+    .filter(e => filterStatus !== "dups" || dupMap.has(e.id))
     .filter(e => catFilter === "all" || normalizeCategory(e.category) === catFilter)
     .filter(e => {
       if (!dateFrom && !dateTo) return true
@@ -118,6 +208,12 @@ export default function AdminPage() {
       return q.split(/\s+/).every(w => hay.includes(w))
     })
     .sort((a, b) => {
+      // w zakładce Duplikaty podobne wydarzenia leżą obok siebie
+      if (filterStatus === "dups") {
+        const ga = dupMap.get(a.id) || "", gb = dupMap.get(b.id) || ""
+        if (ga !== gb) return ga.localeCompare(gb)
+        return (a.start_date || "").localeCompare(b.start_date || "")
+      }
       if (sortBy === "date_asc") return (a.start_date || "").localeCompare(b.start_date || "")
       if (sortBy === "title") return (a.title || "").localeCompare(b.title || "", "pl")
       if (sortBy === "newest") return (b.created_at || "").localeCompare(a.created_at || "")
@@ -284,6 +380,7 @@ export default function AdminPage() {
     draft: countBase.filter(e => e.status === "draft" && e.deleted_at === null).length,
     archived: countBase.filter(e => e.status === "archived" && e.deleted_at === null).length,
     trash: countBase.filter(e => e.deleted_at !== null).length,
+    dups: countBase.filter(e => dupMap.has(e.id)).length,
   }
 
   const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" }) : "—"
@@ -383,7 +480,7 @@ export default function AdminPage() {
           {/* Zakładki statusu */}
           <div style={{ position: "relative" }}>
           <div style={{ display: "flex", gap: "1.25rem", marginBottom: "1rem", borderBottom: "1px solid #e5e7eb", overflowX: "auto", scrollbarWidth: "none" }}>
-          {(["all", "pending", "published", "draft", "archived", "trash"] as const).map(val => (
+          {(["all", "pending", "published", "draft", "archived", "dups", "trash"] as const).map(val => (
               <button key={val} className="admin-tab-btn" onClick={() => setFilterStatus(val)} style={{
                 background: "none", border: "none", cursor: "pointer", fontSize: "0.9rem", whiteSpace: "nowrap",
                 fontWeight: filterStatus === val ? 600 : 400,
@@ -391,7 +488,7 @@ export default function AdminPage() {
                 borderBottom: filterStatus === val ? "2px solid #16a34a" : "2px solid transparent",
                 paddingBottom: "0.6rem",
               }}>
-                               {val === "all" ? "Wszystkie" : val === "pending" ? "Oczekujące" : val === "published" ? "Opublikowane" : val === "draft" ? "Szkice" : val === "archived" ? "Archiwum" : "Kosz"}
+                               {val === "all" ? "Wszystkie" : val === "pending" ? "Oczekujące" : val === "published" ? "Opublikowane" : val === "draft" ? "Szkice" : val === "archived" ? "Archiwum" : val === "dups" ? "Duplikaty" : "Kosz"}
                 {" "}<span style={{ fontSize: "0.78rem", color: "#9ca3af" }}>{counts[val]}</span>
               </button>
             ))}
@@ -521,6 +618,15 @@ export default function AdminPage() {
                     <span style={{ padding: "2px 9px", borderRadius: 20, fontSize: "0.72rem", fontWeight: 600, background: st?.bg || "#f3f4f6", color: st?.color || "#6b7280" }}>
                       {st?.label || event.status}
                     </span>
+                    {dupMap.has(event.id) && (
+                      <button
+                        onClick={() => setFilterStatus("dups")}
+                        title="Podobne wydarzenie tego samego dnia. Kliknij, żeby zobaczyć wszystkie możliwe duplikaty."
+                        style={{ padding: "2px 9px", borderRadius: 20, fontSize: "0.72rem", fontWeight: 600, background: "#fffbeb", color: "#b45309", border: "1px solid #fde68a", cursor: "pointer", fontFamily: "inherit" }}
+                      >
+                        ⚠ Możliwy duplikat
+                      </button>
+                    )}
                     {cat && (
                       <span style={{ padding: "2px 9px", borderRadius: 20, fontSize: "0.72rem", fontWeight: 600, background: CAT_COLOR[cat], color: "white" }}>
                         {CAT_LABEL[cat]}
