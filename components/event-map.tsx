@@ -62,9 +62,20 @@ export function EventMap({ city, location, latitude, longitude }: EventMapProps)
       const label = location ? `${location}, ${city}` : city
       const popupOptions = { maxWidth: 240, autoPanPadding: L.point(16, 16) }
 
+      // 2026-12-06 (K1, XSS): bindPopup(string) wstawia tekst przez innerHTML
+      // (Leaflet 1.9.4, DivOverlay.js:280), a label składa się z adresu i miasta
+      // wpisanych przez anonima. Dlatego popup dostaje węzeł DOM z textContent:
+      // znaczniki HTML w adresie są wyświetlane jako zwykły tekst, nie wykonywane.
+      // NIE wracać do bindPopup(label, ...).
+      const makePopupNode = () => {
+        const node = document.createElement("div")
+        node.textContent = label
+        return node
+      }
+
       if (latitude && longitude) {
         map.setView([latitude, longitude], 16)
-        L.marker([latitude, longitude], { icon }).addTo(map).bindPopup(label, popupOptions).openPopup()
+        L.marker([latitude, longitude], { icon }).addTo(map).bindPopup(makePopupNode(), popupOptions).openPopup()
       } else {
         // 2026-09-20: to samo co w MobileHome.tsx / location-sidebar.tsx /
         // EventMap.tsx (/mapa) — request szedł wprost z przeglądarki do
@@ -81,7 +92,7 @@ export function EventMap({ city, location, latitude, longitude }: EventMapProps)
             const lat = parseFloat(data[0].lat)
             const lon = parseFloat(data[0].lon)
             map.setView([lat, lon], 16)
-            L.marker([lat, lon], { icon }).addTo(map).bindPopup(label, popupOptions).openPopup()
+            L.marker([lat, lon], { icon }).addTo(map).bindPopup(makePopupNode(), popupOptions).openPopup()
           })
           .catch(() => {})
       }
