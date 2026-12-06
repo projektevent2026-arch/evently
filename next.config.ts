@@ -1,6 +1,23 @@
 import type { NextConfig } from "next";
 
+// 2026-12-06 (audyt, clickjacking): bez tych nagłówków dowolna obca strona mogła osadzić
+// /admin w ramce i nakłonić zalogowanego admina do kliknięcia "Zatwierdź" pod niewidoczną
+// warstwą. SAMEORIGIN zamiast DENY, bo /dodaj-wydarzenie osadza własny podgląd
+// (/events/<slug>) w <iframe>: DENY by go zepsuł. Dyrektywa frame-ancestors w CSP to
+// nowoczesny odpowiednik X-Frame-Options (starsze przeglądarki czytają ten drugi).
+// Celowo NIE ma tu pełnego CSP (script-src itd.): ten wymaga osobnej, ostrożnej pracy
+// z inline skryptami Next.js i Leaflet i łatwo nim zepsuć stronę.
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+]
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }]
+  },
   images: {
     // 2026-09-20: hostname:"**" pozwalał next/image pobierać i przetwarzać
     // obrazek Z DOWOLNEJ strony internetu na żądanie kogokolwiek (nie tylko
