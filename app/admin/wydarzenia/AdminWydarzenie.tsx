@@ -502,8 +502,10 @@ export default function AdminWydarzenie({ eventId }: { eventId?: string }) {
           ? "✅ Formularz wypełniony automatycznie, plakat zapisany"
           : "✅ Formularz wypełniony (plakat nie zapisał się — wgraj go ręcznie w zakładce Zdjęcia)")
         const cleanAddress = (data.address || "").replace(/ul\.\s*/gi,"").trim()
+        // Brak ulicy na plakacie (plac, rynek, park): szukaj po nazwie miejsca, nie tylko po mieście.
+        const geoStreet = cleanAddress || (typeof data.venue_name === "string" ? data.venue_name.trim() : "")
         if (cleanAddress || data.city) {
-          await fetch("/api/geocode?q=" + encodeURIComponent([cleanAddress, data.city].filter(Boolean).join(", ")))
+          await fetch("/api/geocode?q=" + encodeURIComponent([geoStreet, data.city].filter(Boolean).join(", ")))
             .then(r => r.json())
             .then(d => { if (d[0]) setForm(prev => ({ ...prev, latitude: parseFloat(d[0].lat).toFixed(6), longitude: parseFloat(d[0].lon).toFixed(6) })) })
             .catch(() => {})

@@ -1004,7 +1004,11 @@ try {
                       }
                       if (data.address || data.city) {
                         try {
-                          const result = await geocodeAddress(scanned.address, data.city || "", { postalCode: scanPostal, countryCode: scanCountry || undefined })
+                          // Plac, rynek, park albo amfiteatr zwykle nie mają numeru, więc skaner
+                          // zostawia "Adres" pusty, a nazwę wpisuje do "Nazwa miejsca". Bez tego
+                          // geokoder dostawał samo miasto i stawiał pinezkę w jego środku.
+                          const geoStreet = scanned.address || (typeof data.venue_name === "string" ? data.venue_name.trim() : "")
+                          const result = await geocodeAddress(geoStreet, data.city || "", { postalCode: scanPostal, countryCode: scanCountry || undefined })
                           if (result) {
                             setLocationApprox(result.approximate)
                             setForm(prev => {

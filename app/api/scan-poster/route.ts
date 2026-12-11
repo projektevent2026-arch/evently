@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
 Przeanalizuj ten plakat wydarzenia i wyciągnij informacje. Odpowiedz TYLKO w formacie JSON bez żadnego tekstu przed ani po:
 {
   "title": "nazwa wydarzenia",
-  "city": "miasto, wieś lub gmina",
+  "city": "miasto, wieś lub gmina z plakatu, albo null gdy plakat nie podaje miejscowości",
   "venue_name": "nazwa konkretnego miejsca lub null",
   "address": "ulica z numerem (BEZ kodu pocztowego i miasta) lub null",
   "postal_code": "kod pocztowy z adresu na plakacie (np. 16-400 albo 66129) lub null",
@@ -207,7 +207,8 @@ To są DWA RÓŻNE pola, nie wpisuj tego samego w oba:
 - "venue_name" = nazwa konkretnego obiektu: "Zalew Arkadia", "Targowisko Wiejskie", "Park Konstytucji 3 Maja", "Dom Kultury", "Amfiteatr".
 - "address" = TYLKO ulica z numerem, np. "Chłodna 2" albo "Rebenstraße". Bez kodu pocztowego i bez miasta (kod idzie do "postal_code"). Jeśli plakat nie podaje ulicy, wpisz null — NIE powtarzaj tam nazwy miejsca.
 Przykład: plakat "Zalew Arkadia, Suwałki" -> city: "Suwałki", venue_name: "Zalew Arkadia", address: null.
-Jeśli plakat podaje tylko nazwę obiektu bez miejscowości, ustal miejscowość z kontekstu (np. z logotypu gminy w stopce).
+Jeśli plakat podaje tylko nazwę obiektu bez miejscowości, ustal miejscowość z kontekstu tylko wtedy, gdy wynika ona wprost z plakatu (np. z herbu lub logotypu gminy w stopce).
+NAZWA ORGANIZATORA, INSTYTUCJI ALBO AKCJI NIE JEST MIEJSCOWOŚCIĄ. "Lasy Państwowe", "Urząd Miasta", "Narodowe Centrum Krwi" itp. nigdy nie trafiają do "city". Jeśli plakat nie podaje miejscowości i nie da się jej ustalić wprost z plakatu (np. ogólnopolska kampania z odnośnikiem do strony internetowej), wpisz "city": null. Pusta wartość jest poprawna, nie zgaduj.
 
 ═══ KRAJ, KOD POCZTOWY, WALUTA ═══
 - "postal_code": przepisz kod pocztowy z adresu na plakacie dokładnie (polski ma myślnik: 16-400; niemiecki i francuski to 5 cyfr). Jeśli go nie ma, null. Nigdy nie zgaduj cyfr.
@@ -241,8 +242,10 @@ Jeśli w stopce jest kilka podmiotów, wybierz ten najbardziej wyeksponowany (na
 ═══ TERMINY — znajdź WSZYSTKIE daty na plakacie ═══
 - Pole "dates" to LISTA wszystkich terminów wydarzenia. Wpisz KAŻDĄ datę, którą widzisz na plakacie — jedną, dwie, albo osiem.
 - Jeśli wydarzenie ma JEDEN dzień: "dates" ma jeden wpis.
-- Jeśli plakat pokazuje KOLEJNE dni pod rząd (np. "25 LIPCA 2026" i niżej "26 LIPCA 2026") — to wydarzenie WIELODNIOWE, ciągłe. Wpisz każdy dzień jako osobny wpis w "dates", z jego własną godziną. Program drugiego dnia jest zwykle NIŻEJ na plakacie, pod osobnym nagłówkiem z datą — przewiń do samego dołu i przepisz TAKŻE ten program. Punktom pierwszego dnia nadaj "day": 1, punktom drugiego "day": 2, itd.
-- Jeśli plakat pokazuje ROZRZUCONE daty z przerwami (np. lista "5 LIPCA / 12 LIPCA / 19 LIPCA / 26 LIPCA" — cykliczne, np. cotygodniowe spotkania, warsztaty, targi) — to wydarzenie CYKLICZNE. Wpisz KAŻDĄ z tych dat jako osobny wpis w "dates". Program (schedule) zwykle jest ten sam dla każdego terminu — wpisz go RAZ, wszystkie punkty z "day": 1, nie próbuj dublować programu dla każdej daty.
+- Jeśli plakat pokazuje KOLEJNE dni pod rząd — jako osobne nagłówki z datami (np. "25 LIPCA 2026" i niżej "26 LIPCA 2026") albo jako zakres w jednej linii (np. "18-20 XII 2026", "18-20.12.2026", "od 18 do 20 grudnia") — to wydarzenie WIELODNIOWE, ciągłe. Wpisz KAŻDY dzień zakresu jako osobny wpis w "dates": zakres 18-20.12 to TRZY wpisy (18, 19 i 20). Godzina podana raz dla całego zakresu (np. "18-20.12.2026, godz. 10.00-18.00") obowiązuje w każdym dniu zakresu. Program kolejnych dni bywa NIŻEJ na plakacie, pod osobnym nagłówkiem z datą — przewiń do samego dołu i przepisz TAKŻE ten program.
+- Numer "day" w "schedule" to numer DNIA wydarzenia liczony od pierwszej daty w "dates": "day": 1 = pierwsza data, "day": 2 = druga, "day": 3 = trzecia. Punkt programu z własną datą (np. blok "18.12.2026, godz. 17.00") należy do dnia właśnie tej daty, także gdy stoi w osobnej kolumnie albo obok innych punktów. Taki blok NIE jest automatycznie "drugim dniem": porównaj jego datę z listą "dates" i nadaj "day" zgodnie z tą datą (blok z datą pierwszego dnia dostaje "day": 1).
+- Punkt programu, który plakat opisuje jako trwający przez cały zakres dat (np. "18-20.12.2026, godz. 10.00-18.00 Świąteczne miasteczko handlowe"), wpisz do "schedule" osobno dla KAŻDEGO dnia zakresu: ten sam tytuł z "day": 1, z "day": 2 i z "day": 3.
+- Jeśli plakat pokazuje ROZRZUCONE daty z przerwami (np. lista "5 LIPCA / 12 LIPCA / 19 LIPCA / 26 LIPCA" — cykliczne, np. cotygodniowe spotkania, warsztaty, targi) — to wydarzenie CYKLICZNE. Wpisz KAŻDĄ z tych dat jako osobny wpis w "dates". Program (schedule) zwykle jest ten sam dla każdego terminu — wpisz go RAZ, wszystkie punkty z "day": 1, nie próbuj dublować programu dla każdej daty. (To dotyczy TYLKO dat rozrzuconych z przerwami; dla ciągłego zakresu dni obowiązują reguły wyżej.)
 - Nie kończ pracy po pierwszej dacie — sprawdź plakat od góry do dołu, licząc WSZYSTKIE wystąpienia dat, nie tylko pierwszą.
 - Każdy wpis w "dates" może mieć inną godzinę "start_time"/"end_time", jeśli plakat tak podaje (np. sobota od 11:00, niedziela od 14:00). Jeśli plakat podaje jedną godzinę dla wszystkich dat, powtórz ją w każdym wpisie.
 
