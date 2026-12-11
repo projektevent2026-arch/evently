@@ -385,6 +385,12 @@ export default function AdminPage() {
 
   const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" }) : "—"
 
+  // Dzień i godzina dodania wydarzenia (created_at), zawsze w czasie polskim.
+  const fmtAdded = (iso: string | null | undefined): string =>
+    iso
+      ? new Date(iso).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" })
+      : "—"
+
   // Format "X temu" dla okienka statystyk po kliknięciu w 👁 — celowo
   // względny czas, nie dokładna data/godzina, bo o to chodziło w pomyśle
   // ("tempo", nie precyzyjny log).
@@ -583,7 +589,7 @@ export default function AdminPage() {
                   <div onClick={() => { setPreviewEvent(event); setStatsPopupId(null) }} style={{ cursor: "pointer" }}>
                     <div style={{ fontWeight: 600, fontSize: "0.98rem", lineHeight: 1.3, marginBottom: 4, color: "#111827" }}>{event.title}</div>
                     <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>📍 {event.address || event.city || "—"}</div>
-                    <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 8, position: "relative" }}>
+                    <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 2, position: "relative" }}>
                       📅 {fmtDate(event.start_date)} ·{" "}
                       <span
                         onClick={e => { e.stopPropagation(); setStatsPopupId(statsPopupId === event.id ? null : event.id) }}
@@ -607,6 +613,7 @@ export default function AdminPage() {
                         </div>
                       )}
                     </div>
+                    <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 8 }}>🕐 Dodano: {fmtAdded(event.created_at)}</div>
                   </div>
                   {event.deleted_at && (
                     <div style={{ fontSize: "0.8rem", color: "#ef4444", marginBottom: 8, fontWeight: 600 }}>
