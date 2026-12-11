@@ -245,6 +245,7 @@ Jeśli w stopce jest kilka podmiotów, wybierz ten najbardziej wyeksponowany (na
 - Jeśli plakat pokazuje KOLEJNE dni pod rząd — jako osobne nagłówki z datami (np. "25 LIPCA 2026" i niżej "26 LIPCA 2026") albo jako zakres w jednej linii (np. "18-20 XII 2026", "18-20.12.2026", "od 18 do 20 grudnia") — to wydarzenie WIELODNIOWE, ciągłe. Wpisz KAŻDY dzień zakresu jako osobny wpis w "dates": zakres 18-20.12 to TRZY wpisy (18, 19 i 20). Godzina podana raz dla całego zakresu (np. "18-20.12.2026, godz. 10.00-18.00") obowiązuje w każdym dniu zakresu. Program kolejnych dni bywa NIŻEJ na plakacie, pod osobnym nagłówkiem z datą — przewiń do samego dołu i przepisz TAKŻE ten program.
 - Numer "day" w "schedule" to numer DNIA wydarzenia liczony od pierwszej daty w "dates": "day": 1 = pierwsza data, "day": 2 = druga, "day": 3 = trzecia. Punkt programu z własną datą (np. blok "18.12.2026, godz. 17.00") należy do dnia właśnie tej daty, także gdy stoi w osobnej kolumnie albo obok innych punktów. Taki blok NIE jest automatycznie "drugim dniem": porównaj jego datę z listą "dates" i nadaj "day" zgodnie z tą datą (blok z datą pierwszego dnia dostaje "day": 1).
 - Punkt programu, który plakat opisuje jako trwający przez cały zakres dat (np. "18-20.12.2026, godz. 10.00-18.00 Świąteczne miasteczko handlowe"), wpisz do "schedule" osobno dla KAŻDEGO dnia zakresu: ten sam tytuł z "day": 1, z "day": 2 i z "day": 3.
+- Każda data kalendarzowa występuje w "dates" tylko RAZ. Jeśli tego samego dnia jest kilka godzin (np. miasteczko 10.00-18.00 i blok programu o 17.00), to JEDEN wpis w "dates" z godzinami całego dnia, a godzinę bloku zapisz w "schedule", nie jako osobny termin.
 - Jeśli plakat pokazuje ROZRZUCONE daty z przerwami (np. lista "5 LIPCA / 12 LIPCA / 19 LIPCA / 26 LIPCA" — cykliczne, np. cotygodniowe spotkania, warsztaty, targi) — to wydarzenie CYKLICZNE. Wpisz KAŻDĄ z tych dat jako osobny wpis w "dates". Program (schedule) zwykle jest ten sam dla każdego terminu — wpisz go RAZ, wszystkie punkty z "day": 1, nie próbuj dublować programu dla każdej daty. (To dotyczy TYLKO dat rozrzuconych z przerwami; dla ciągłego zakresu dni obowiązują reguły wyżej.)
 - Nie kończ pracy po pierwszej dacie — sprawdź plakat od góry do dołu, licząc WSZYSTKIE wystąpienia dat, nie tylko pierwszą.
 - Każdy wpis w "dates" może mieć inną godzinę "start_time"/"end_time", jeśli plakat tak podaje (np. sobota od 11:00, niedziela od 14:00). Jeśli plakat podaje jedną godzinę dla wszystkich dat, powtórz ją w każdym wpisie.
@@ -313,6 +314,20 @@ ZASADY FORMATU JSON (bardzo ważne):
       const validDates = parsed.dates.filter((d: any) => d && d.date)
       const fixedDateStrs = fixPastDateSeries(validDates.map((d: any) => d.date))
       parsed.dates = validDates.map((d: any, i: number) => ({ ...d, date: fixedDateStrs[i] }))
+      // Ta sama data dwa razy (np. miasteczko 10-18 i blok programu o 17:00 tego samego dnia)
+      // to jeden termin, nie dwa: luka 0 dni między wpisami klasyfikuje wydarzenie jako
+      // "cykliczne" i daje zdublowany dzień na karcie. Łączymy: najwcześniejszy start,
+      // najpóźniejszy koniec.
+      const byDate = new Map<string, any>()
+      for (const d of parsed.dates) {
+        const prev = byDate.get(d.date)
+        if (!prev) { byDate.set(d.date, { ...d }); continue }
+        const starts = [prev.start_time, d.start_time].filter(Boolean).sort()
+        const ends = [prev.end_time, d.end_time].filter(Boolean).sort()
+        prev.start_time = starts[0] || null
+        prev.end_time = ends.length ? ends[ends.length - 1] : null
+      }
+      parsed.dates = Array.from(byDate.values())
     } else {
       parsed.dates = []
     }
