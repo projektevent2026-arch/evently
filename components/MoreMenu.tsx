@@ -72,7 +72,16 @@ export default function MoreMenu() {
     window.location.href = "/"
   }
 
-  const isStaff = role === "admin" || role === "moderator"
+  // 2026-12-13: zanim Supabase potwierdzi sesję, rysujemy sekcję "Konto" z ostatnio znanego stanu
+  // konta (hint z localStorage) zamiast zaślepek, więc "Więcej" od pierwszej klatki pokazuje
+  // prawdziwe wiersze (Mój profil itd.) i nic nie przeskakuje. Hint służy TYLKO do wyglądu menu,
+  // nigdy do uprawnień: dostępu do /admin i /moje-wydarzenia pilnuje proxy.ts po stronie serwera,
+  // a po załadowaniu sesji wiersze są i tak przeliczone z prawdziwych danych (user, role).
+  // Zaślepki zostają tylko, gdy hintu jeszcze nie ma (pierwsza wizyta na tym urządzeniu).
+  const showSkeleton = loading && hint === null
+  const shownUser = loading ? hint !== "none" : !!user
+  const shownRole = loading ? hint : role
+  const isStaff = shownRole === "admin" || shownRole === "moderator"
 
   return (
     <main className="min-h-screen bg-[#0a0a0a] pb-28 text-white">
@@ -82,7 +91,7 @@ export default function MoreMenu() {
         {/* 2026-10-28: sekcja "Konto" jest od razu na miejscu. Na czas sprawdzania logowania ma
             zaślepki. 2026-10-29: liczba zaślepek = liczba wierszy, które sekcja będzie miała
             (z ostatnio znanego stanu konta), więc "Informacje" nie przeskakują po załadowaniu. */}
-        {loading ? (
+        {showSkeleton ? (
           <Section title="Konto">
             {Array.from({ length: expectedAccountRows(hint) }).map((_, i) => (
               <li key={i} aria-hidden="true" className="flex min-h-14 items-center gap-3 px-4 py-3">
@@ -93,15 +102,15 @@ export default function MoreMenu() {
           </Section>
         ) : (
           <Section title="Konto">
-            {!user && <LinkRow href="/login" icon={LogIn} label="Zaloguj się" hint="Konto organizatora" />}
-            {user && role === "organizer" && (
+            {!shownUser && <LinkRow href="/login" icon={LogIn} label="Zaloguj się" hint="Konto organizatora" />}
+            {shownUser && shownRole === "organizer" && (
               <>
                 <LinkRow href="/moje-wydarzenia/profil" icon={User} label="Mój profil" />
                 <LinkRow href="/moje-wydarzenia" icon={CalendarDays} label="Moje wydarzenia" />
               </>
             )}
-            {user && isStaff && <LinkRow href="/admin" icon={LayoutDashboard} label="Panel admina" />}
-            {user && (
+            {shownUser && isStaff && <LinkRow href="/admin" icon={LayoutDashboard} label="Panel admina" />}
+            {shownUser && (
               <li>
                 <button type="button" onClick={logout} className={rowClass}>
                   <LogOut size={20} className="shrink-0 text-green-500" aria-hidden="true" />
