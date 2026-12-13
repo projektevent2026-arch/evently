@@ -5,7 +5,7 @@ import PosterModal from "@/components/PosterModal"
 import ImageUpload from "@/components/admin/ImageUpload"
 import ScheduleEditor from "@/components/admin/ScheduleEditor"
 import dynamic from "next/dynamic"
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import { supabase } from "@/lib/supabase"
 import { safeUrl } from "@/lib/safeUrl"
 import { safeTel } from "@/lib/safeTel"
@@ -246,6 +246,21 @@ export default function DodajWydarzenie() {
   // wydarzyło się przy pierwszym teście. Przycisk "Wyślij" zostaje
   // zablokowany, dopóki roleChecked nie jest true.
   const [roleChecked, setRoleChecked] = useState(false)
+  // 2026-12-13: ostatnio znany stan konta zapamiętany w przeglądarce (ten sam klucz co w
+  // hooks/useAuth.ts). Służy WYŁĄCZNIE do tego, żeby podtytuł pod nagłówkiem od pierwszej klatki
+  // mówił to, co będzie prawdą po sprawdzeniu roli, zamiast najpierw pokazać tekst dla gościa
+  // ("po weryfikacji") i po chwili zmienić go na tekst dla organizatora ("od razu, bez kolejki").
+  // Nigdy nie wpływa na status zgłoszenia ani uprawnienia: to nadal decyduje userRole.
+  const [roleHint, setRoleHint] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    try {
+      setRoleHint(localStorage.getItem("evently_auth_hint"))
+    } catch {
+      // localStorage niedostępny (tryb prywatny): podtytuł po prostu pokaże tekst dla gościa
+    }
+  }, [])
+  // Tylko do napisu pod nagłówkiem. Po sprawdzeniu roli = prawdziwa rola.
+  const subtitleRole = roleChecked ? userRole : roleHint
   const [editId, setEditId] = useState<string | null>(null)
   const [editNotAllowed, setEditNotAllowed] = useState(false)
   // 2026-09-30: status wydarzenia w momencie wczytania edycji — potrzebny
@@ -909,7 +924,7 @@ try {
             {editId ? "Edytuj wydarzenie" : "Dodaj wydarzenie"}
           </h1>
           <p style={{color:"#6b7280",margin:0}}>
-            {userRole === "organizer"
+            {subtitleRole === "organizer"
               ? (editId ? "Zmiany zapiszą się od razu, bez kolejki." : "Twoje wydarzenie zostanie opublikowane od razu, bez kolejki.")
               : "Wypełnij formularz — opublikujemy je bezpłatnie po weryfikacji."}
           </p>
@@ -1004,11 +1019,7 @@ try {
                       }
                       if (data.address || data.city) {
                         try {
-                          // Plac, rynek, park albo amfiteatr zwykle nie mają numeru, więc skaner
-                          // zostawia "Adres" pusty, a nazwę wpisuje do "Nazwa miejsca". Bez tego
-                          // geokoder dostawał samo miasto i stawiał pinezkę w jego środku.
-                          const geoStreet = scanned.address || (typeof data.venue_name === "string" ? data.venue_name.trim() : "")
-                          const result = await geocodeAddress(geoStreet, data.city || "", { postalCode: scanPostal, countryCode: scanCountry || undefined })
+                          const result = await geocodeAddress(scanned.address, data.city || "", { postalCode: scanPostal, countryCode: scanCountry || undefined })
                           if (result) {
                             setLocationApprox(result.approximate)
                             setForm(prev => {
