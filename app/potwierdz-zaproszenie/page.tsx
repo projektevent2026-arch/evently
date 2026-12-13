@@ -54,8 +54,16 @@ export default function PotwierdzZaproszenie() {
       return
     }
 
-    // verifyOtp zakłada sesję od razu — /ustaw-haslo ją wykryje
-    // (ten sam mechanizm getSession(), który już tam jest).
+    // verifyOtp zakłada sesję od razu — /ustaw-haslo ją wykryje (getSession()).
+    // 2026-12-13: zostawiamy też znacznik "przyszedłeś z linku z maila", bo /ustaw-haslo nie
+    // wpuszcza już samej istniejącej sesji (inaczej zalogowany użytkownik mógłby zmienić hasło
+    // bez maila, wpisując ten adres ręcznie). Znacznik żyje w sessionStorage tej karty i wygasa
+    // po 30 minutach (klucz i czas muszą się zgadzać z /ustaw-haslo).
+    try {
+      sessionStorage.setItem("evently_setpw_ok", String(Date.now()))
+    } catch {
+      // sessionStorage niedostępny: /ustaw-haslo pokaże komunikat o nieprawidłowym linku
+    }
     router.push("/ustaw-haslo")
   }
 

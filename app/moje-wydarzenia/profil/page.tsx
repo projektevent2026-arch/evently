@@ -57,6 +57,9 @@ export default function ProfilOrganizatora() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [mode, setMode] = useState<"view" | "edit">("view")
+  // Zmiana hasła: wysyłka linku na e-mail konta (patrz sendPasswordLink niżej).
+  const [pwStatus, setPwStatus] = useState<"idle" | "sending" | "sent" | "error">("idle")
+  const [pwError, setPwError] = useState("")
   // Kopie robocze — edytowane tylko w trybie "edit", żeby "Anuluj" mógł
   // po prostu odrzucić zmiany, bez ponownego pobierania z bazy.
   const [draftOrgName, setDraftOrgName] = useState("")
@@ -182,6 +185,25 @@ export default function ProfilOrganizatora() {
   const rowLabel = { color: "#6b7280", flexShrink: 0 }
   const rowValue = (set: boolean) => ({ color: set ? "#374151" : "#9ca3af", textAlign: "right" as const, wordBreak: "break-word" as const, overflowWrap: "anywhere" as const, minWidth: 0 })
 
+  // 2026-12-13: zmiana hasła tylko przez link wysłany na e-mail konta, a nie samym kliknięciem w
+  // zalogowanej sesji, żeby ktoś z dostępem do odblokowanego telefonu lub przeglądarki nie mógł
+  // po cichu przejąć konta. Ten sam mechanizm co "Zapomniałeś hasła?" na /login: link ląduje na
+  // /ustaw-haslo z kodem w adresie.
+  const sendPasswordLink = async () => {
+    if (!email) return
+    setPwStatus("sending")
+    setPwError("")
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/ustaw-haslo`,
+    })
+    if (error) {
+      setPwError(error.message)
+      setPwStatus("error")
+      return
+    }
+    setPwStatus("sent")
+  }
+
   return (
     <div style={{ minHeight: "100vh", background: "#f6f8fa", fontFamily: "system-ui, sans-serif" }}>
       <div style={{ maxWidth: 480, margin: "0 auto", padding: "1.5rem 1.5rem calc(6rem + env(safe-area-inset-bottom))" }}>
@@ -261,6 +283,23 @@ export default function ProfilOrganizatora() {
                 >
                   Zobacz swoją stronę publiczną →
                 </Link>
+              )}
+              {pwStatus === "sent" ? (
+                <p style={{ marginTop: 14, fontSize: "0.85rem", color: "#16a34a", fontWeight: 600 }}>
+                  Wysłaliśmy link na {email}. Kliknij go, żeby ustawić nowe hasło.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={sendPasswordLink}
+                  disabled={pwStatus === "sending" || !email}
+                  style={{ marginTop: 14, background: "none", border: "none", padding: 0, fontSize: "0.85rem", color: "#374151", fontWeight: 600, cursor: "pointer", opacity: pwStatus === "sending" ? 0.6 : 1 }}
+                >
+                  {pwStatus === "sending" ? "Wysyłanie..." : "Zmień hasło (link na e-mail) →"}
+                </button>
+              )}
+              {pwStatus === "error" && (
+                <p style={{ marginTop: 6, fontSize: "0.8rem", color: "#ef4444" }}>Nie udało się wysłać: {pwError}</p>
               )}
             </div>
           </>

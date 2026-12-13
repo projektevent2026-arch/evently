@@ -5,6 +5,23 @@ import { supabase } from "@/lib/supabase"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 
+// 2026-12-13: hasło można ustawić TYLKO z linku z maila (zaproszenie albo reset), nie samą
+// istniejącą sesją. Dlatego sesję akceptujemy, gdy: (1) w adresie jest ?code= i da się go wymienić,
+// (2) Supabase zgłosi zdarzenie PASSWORD_RECOVERY, albo (3) /potwierdz-zaproszenie zostawiło
+// świeży znacznik w sessionStorage tej karty (zaproszenie nie ma ?code=, tylko token_hash).
+// Zalogowany użytkownik, który wpisze ten adres ręcznie, znacznika nie ma i nie przejdzie dalej.
+const SETPW_KEY = "evently_setpw_ok"
+const SETPW_TTL_MS = 30 * 60 * 1000
+
+function hasSetPwMarker(): boolean {
+  try {
+    const t = Number(sessionStorage.getItem(SETPW_KEY))
+    return !!t && Date.now() - t < SETPW_TTL_MS
+  } catch {
+    return false
+  }
+}
+
 // Jedna strona obsługuje DWA scenariusze, bo Supabase używa tego samego
 // mechanizmu dla obu: link z zaproszenia (Auth -> Users -> Invite) i link
 // z "zapomniałem hasła" (resetPasswordForEmail) oba lądują tutaj z tokenem
@@ -41,16 +58,16 @@ export default function UstawHaslo() {
         return
       }
 
-      // Zostaje jako zabezpieczenie na wypadek starszego formatu linku
-      // (#access_token=...), który klient i tak przetwarza automatycznie.
+      // Zaproszenie (/potwierdz-zaproszenie) zakłada sesję przez verifyOtp i zostawia znacznik.
+      // Sama sesja bez znacznika NIE wystarcza (patrz komentarz przy SETPW_KEY).
       const { data: { session } } = await supabase.auth.getSession()
-      if (session) setSessionOk(true)
+      if (session && hasSetPwMarker()) setSessionOk(true)
       setChecking(false)
     }
     init()
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && (event === "PASSWORD_RECOVERY" || hasSetPwMarker())) {
         setSessionOk(true)
         setChecking(false)
       }
@@ -84,6 +101,7 @@ export default function UstawHaslo() {
       return
     }
 
+    try { sessionStorage.removeItem(SETPW_KEY) } catch { /* nic */ }
     setDone(true)
     setTimeout(() => router.push("/"), 2000)
   }
@@ -104,7 +122,8 @@ export default function UstawHaslo() {
             </p>
             <p className="text-sm text-muted-foreground">
               Poproś o nowe zaproszenie, albo wróć do logowania i skorzystaj
-              z opcji "Zapomniałeś hasła?".
+              z opcji "Zapomniałeś hasła?". Jeśli jesteś zalogowany, hasło
+              zmienisz w profilu (Więcej → Mój profil → Zmień hasło).
             </p>
             <Link href="/login" className="text-primary hover:underline text-sm">
               Wróć do logowania
