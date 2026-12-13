@@ -10,6 +10,11 @@ interface HeroEvent {
   title: string
   start_date: string
   start_time: string | null
+  // Najbliższy nadchodzący termin (z widoku published_events_with_next_date).
+  // Dla wydarzeń wielodniowych start_date to PIERWSZY dzień, więc w trakcie
+  // trwania pokazywałby przeszłą datę.
+  next_date?: string | null
+  next_start_time?: string | null
   venue_name: string | null
   location_name: string | null
   cover_image_url: string | null
@@ -18,7 +23,7 @@ interface HeroEvent {
 
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=800&q=80"
 
-function formatHeroDate(dateStr: string, timeStr: string | null): string {
+function formatHeroDate(dateStr: string, timeStr?: string | null): string {
   const d = new Date(dateStr)
   const today = new Date()
   const tomorrow = new Date(); tomorrow.setDate(today.getDate() + 1)
@@ -143,7 +148,7 @@ export function HeroSection() {
                       onClick={() => router.push(`/events/${event.id}`)}
                     >
                       <p className="text-xs font-medium text-primary mb-1">
-                        {formatHeroDate(event.start_date, event.start_time)}
+                        {formatHeroDate(event.next_date || event.start_date, event.next_date ? event.next_start_time : event.start_time)}
                       </p>
                       <p className="text-sm font-semibold text-foreground line-clamp-1">{event.title}</p>
                       {venue && <p className="text-xs text-muted-foreground mt-0.5">{venue}</p>}
