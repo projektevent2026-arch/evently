@@ -288,8 +288,22 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-export function formatDist(km: number): string {
-  return km < 1 ? `${Math.round(km * 1000)} m od Ciebie` : `${km.toFixed(1)} km od Ciebie`
+// from = skąd liczymy odległość. Domyślnie "od Ciebie", ale TYLKO gdy punkt
+// odniesienia to faktyczna pozycja GPS użytkownika. Bez zgody na lokalizację
+// liczymy od wybranego miasta (domyślnie centrum Suwałk), więc napis musi to
+// mówić (distFromLabel niżej), inaczej ktoś we Francji widzi "903 m od Ciebie".
+export function formatDist(km: number, from: string = 'od Ciebie'): string {
+  return km < 1 ? `${Math.round(km * 1000)} m ${from}` : `${km.toFixed(1)} km ${from}`
+}
+
+export function distFromLabel(city: string | null | undefined, fromGps: boolean): string {
+  if (fromGps) return 'od Ciebie'
+  const c = (city ?? '').trim()
+  // "Moja lokalizacja" bez potwierdzonego GPS = zgoda jeszcze nie padła albo
+  // została odrzucona, a odległość liczy się z poprzedniego punktu.
+  if (!c || c === 'Moja lokalizacja') return 'od wybranego punktu'
+  if (c === 'Suwałki') return 'od centrum Suwałk'
+  return `od: ${c}`
 }
 
 // ── Pogrubienie w opisie (**tekst**) ──────────────────────────────────────

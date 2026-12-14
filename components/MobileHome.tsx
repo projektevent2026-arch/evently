@@ -7,7 +7,7 @@ import Link from 'next/link'
 import Image, { getImageProps } from 'next/image'
 import { useFavorites } from '@/hooks/useFavorites'
 import PosterModal from '@/components/PosterModal'
-import { dateBadgeParts, isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, formatDist, pluralWydarzenia } from '@/lib/eventFormat'
+import { dateBadgeParts, isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, formatDist, distFromLabel, pluralWydarzenia } from '@/lib/eventFormat'
 import { normalizeCategory, CATEGORY_LABELS as CAT_LABELS, CATEGORY_BADGE_CLASSES as CAT_COLORS } from '@/lib/eventCategory'
 
 interface Event {
@@ -264,7 +264,7 @@ function warmHero(src?: string | null) {
   } catch {}
 }
 
-function EventCard({ event, distance }: { event: Event; distance: number | null }) {
+function EventCard({ event, distance, distFrom }: { event: Event; distance: number | null; distFrom: string }) {
   const [posterSrc, setPosterSrc] = useState<string | null>(null)
   // Ulubione na localStorage — bez kont.
   const { isFavorite, toggleFavorite } = useFavorites()
@@ -334,7 +334,7 @@ function EventCard({ event, distance }: { event: Event; distance: number | null 
                 )}
                 {distance !== null && (
                   <p className="text-[11px] font-semibold text-green-400">
-                    📍 {formatDist(distance)}
+                    📍 {formatDist(distance, distFrom)}
                   </p>
                 )}
                 {time && (
@@ -630,6 +630,7 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
     loadEvents()
   }, [loadEvents, initialEvents])
 
+  const distFrom = distFromLabel(city, gpsActive)
   const withDistance = events.map(e => ({
     ...e,
     distance: (effLat !== null && effLon !== null && e.latitude !== null && e.longitude !== null)
@@ -874,7 +875,7 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
                 W promieniu {radius} km nic nie ma, pokazujemy do {effRadius} km.
               </p>
             )}
-            {filtered.map(e => <EventCard key={e.id} event={e} distance={e.distance} />)}
+            {filtered.map(e => <EventCard key={e.id} event={e} distance={e.distance} distFrom={distFrom} />)}
           </>
         )}
       </div>

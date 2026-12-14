@@ -6,7 +6,7 @@ import Link from 'next/link'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster/dist/MarkerCluster.css'
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
-import { fmtDate, isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, formatDist } from '@/lib/eventFormat'
+import { fmtDate, isToday, isTomorrow, isThisWeekend, isSameLocalDate, haversineKm, formatDist, distFromLabel } from '@/lib/eventFormat'
 import { normalizeCategory, CATEGORY_LABELS, CATEGORY_MAP_COLORS } from '@/lib/eventCategory'
 
 interface Event {
@@ -87,6 +87,11 @@ export default function EventMap() {
   const urlCenter = useMemo<[number, number] | null>(() => {
     return hasLocation ? [urlLat, urlLng] : null
   }, [urlLat, urlLng, hasLocation])
+
+  // Skąd liczymy odległość w popupach. GPS (przycisk na mapie albo zapisany w URL
+  // jako "Moja lokalizacja") = "od Ciebie"; w pozostałych przypadkach nazwa miasta.
+  const cityParam = searchParams.get('city')
+  const distFrom = distFromLabel(cityParam, userPosition !== null || cityParam === 'Moja lokalizacja')
 
   const activeCategories = useMemo<Set<string>>(() => {
     const raw = searchParams.get('category')
@@ -309,7 +314,7 @@ export default function EventMap() {
             <div style="font-weight:700;font-size:14px;line-height:1.3;margin-bottom:5px;color:#111">${escapeHtml(ev.title)}</div>
             <div style="font-size:11px;color:#666;margin-bottom:3px">${fmtDate(ev.next_date)}</div>
             ${place ? `<div style="font-size:11px;color:#888;margin-bottom:3px">${escapeHtml(place)}</div>` : ''}
-            ${dist !== null ? `<div style="font-size:11px;font-weight:600;color:#16a34a;margin-bottom:8px">${formatDist(dist)}</div>` : '<div style="margin-bottom:8px"></div>'}
+            ${dist !== null && !isNaN(dist) ? `<div style="font-size:11px;font-weight:600;color:#16a34a;margin-bottom:8px">${escapeHtml(formatDist(dist, distFrom))}</div>` : '<div style="margin-bottom:8px"></div>'}
             <a href="/events/${escapeHtml(ev.slug)}" style="display:block;text-align:center;background:#22C55E;color:black;font-weight:700;font-size:11px;padding:7px;border-radius:8px;text-decoration:none">Zobacz wydarzenie</a>
           </div>
         `, { maxWidth: 260, autoPanPaddingTopLeft: L.point(12, topPadding), autoPanPaddingBottomRight: L.point(12, 12) })
@@ -320,7 +325,7 @@ export default function EventMap() {
     // 2026-10-25: mapReady w zależnościach. Gdy /api/events odpowiedziało PRZED końcem
     // dynamicznego importu Leaflet, efekt widział markerGroupRef === null, wychodził i nie
     // dostawał drugiej szansy (filtered już się nie zmieniało) — mapa bez pinów do odświeżenia.
-  }, [filtered, urlCenter, userPosition, filtersOpen, mapReady])
+  }, [filtered, urlCenter, userPosition, distFrom, filtersOpen, mapReady])
 
   useEffect(() => {
     const map = mapInstanceRef.current
@@ -457,7 +462,7 @@ export default function EventMap() {
   function applyLocation(r: GeoResult) {
     setLocInput(r.label)
     setLocResults([])
-    updateParams({ lat: r.lat.toFixed(6), lng: r.lng.toFixed(6) })
+    updateParams({ lat: r.lat.toFixed(6), lng: r.lng.toFixed(6), city: r.label })
     flyTo(r.lat, r.lng)
     moveUserMarker(r.lat, r.lng)
   }
@@ -485,7 +490,7 @@ export default function EventMap() {
   function clearLocation() {
     setLocInput('')
     setLocResults([])
-    updateParams({ lat: null, lng: null, radius: null })
+    updateParams({ lat: null, lng: null, radius: null, city: null })
   }
 
   function handleGPS() {
@@ -497,7 +502,7 @@ export default function EventMap() {
         setUserPosition([lat, lng])
         setLocInput('Moja lokalizacja')
         setLocResults([])
-        updateParams({ lat: lat.toFixed(6), lng: lng.toFixed(6) })
+        updateParams({ lat: lat.toFixed(6), lng: lng.toFixed(6), city: 'Moja lokalizacja' })
         flyTo(lat, lng)
         moveUserMarker(lat, lng)
         setGpsLoading(false)

@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.soksuwalki.eu" },
       { protocol: "https", hostname: "kupbilecik.pl" },
       { protocol: "https", hostname: "*.kupbilecik.pl" },
+      // 2026-12-15: zdjęcie zastępcze (FALLBACK_IMAGE w hero-section.tsx) jest na
+      // Unsplash; bez tego wpisu /_next/image zwracał 400. pathname zawężony do
+      // tego jednego zdjęcia, żeby nie otwierać proxy na cały Unsplash.
+      { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-1459749411175-04bf5292ceea" },
     ],
   },
 };
