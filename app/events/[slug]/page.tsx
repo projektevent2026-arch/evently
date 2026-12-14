@@ -1,11 +1,13 @@
 import { cache } from "react"
 import { createClient } from "@supabase/supabase-js"
 import type { Metadata } from "next"
+import { notFound } from "next/navigation"
 import EventDetailWrapper from "@/components/EventDetailWrapper"
 import EndedEvent from "@/components/EndedEvent"
 import { eventState } from "@/lib/eventState"
 import { safeUrl } from "@/lib/safeUrl"
 import { loadEvent } from "@/lib/loadEvent"
+import { SITE_URL } from "@/lib/siteConfig"
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -17,14 +19,18 @@ const supabase = createClient(
 // (strona "wydarzenie zakończone"). To celowe odstępstwo od publishedFilter(): o tym, co z wiersza
 // wolno pokazać, decyduje eventState() z lib/eventState.ts, a usunięte, oczekujące i szkice dają
 // "hidden", czyli to samo co dotąd (nic nie ujawniamy).
-const getEvent = cache(async (slug: string) => {
-  const { data } = await supabase
+// 2026-12-15 (B5): zwracamy też "failed" (błąd zapytania). Bez tego chwilowa awaria Supabase
+// wyglądałaby jak "wydarzenie nie istnieje" i strona oddałaby 404 zamiast spróbować pobrać dane
+// w przeglądarce. 404 wolno oddać tylko wtedy, gdy zapytanie się udało i wiersza naprawdę nie ma.
+const getEventRow = cache(async (slug: string) => {
+  const { data, error } = await supabase
     .from("public_events")
-    .select("title, short_description, cover_image_url, city, start_date, status, deleted_at, photos_url")
+    .select("id, slug, title, short_description, cover_image_url, city, start_date, status, deleted_at, photos_url")
     .eq(/^[0-9a-f-]{36}$/i.test(slug) ? "id" : "slug", slug)
     .maybeSingle()
-  return data
+  return { event: data, failed: !!error }
 })
+const getEvent = async (slug: string) => (await getEventRow(slug)).event
 
 export async function generateMetadata(
   { params }: { params: Promise<{ slug: string }> }
@@ -37,6 +43,7 @@ export async function generateMetadata(
     return {
       title: "Wydarzenie | Evently",
       description: "Odkrywaj lokalne wydarzenia w swojej okolicy.",
+      robots: { index: false, follow: false },
     }
   }
 
@@ -53,11 +60,14 @@ export async function generateMetadata(
     : event.short_description || `${date}${event.city ? ` · ${event.city}` : ""}`
 
   const image = event.cover_image_url
-    || "https://evently-silk-omega.vercel.app/og-default.jpg"
+    || `${SITE_URL}/og-default.jpg`
 
   return {
     title: `${event.title} | Evently`,
     description,
+    // 2026-12-15 (B5): to samo wydarzenie jest pod UUID (karty na stronie głównej) i pod slugiem.
+    // Canonical zawsze wskazuje slug (a gdy go brak, UUID), żeby wyszukiwarka nie liczyła dwóch stron.
+    alternates: { canonical: `${SITE_URL}/events/${event.slug || event.id}` },
     ...(state === "ended" ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title: event.title,
@@ -93,10 +103,16 @@ export default async function EventPage(
   // RÓWNOLEGLE z wąskim zapytaniem do metadanych, żeby nie wydłużać odpowiedzi o drugi krok.
   // loadEvent zwraca null dla niepublikowanych i usuniętych, a gdy cokolwiek pójdzie nie tak,
   // komponenty pobierają dane w przeglądarce jak dotychczas (initialEvent = null).
-  const [event, fullEvent] = await Promise.all([
-    getEvent(slug),
+  const [{ event, failed }, fullEvent] = await Promise.all([
+    getEventRow(slug),
     loadEvent(supabase, slug, false),
   ])
+
+  // 2026-12-15 (B5): nieistniejące (albo ukryte: usunięte, oczekujące, szkic) wydarzenie dawało
+  // status 200 z napisem "Nie znaleziono" w środku, więc Google traktował je jak normalną stronę.
+  // Teraz prawdziwy 404. Wyjątki: ?preview=1 (admin i organizator oglądają własne, jeszcze
+  // niepublikowane wydarzenia, które ładują się w przeglądarce) oraz błąd zapytania do bazy.
+  if (!isPreview && !failed && (!event || eventState(event) === "hidden")) notFound()
 
   const ended = !!event && eventState(event) === "ended"
 
