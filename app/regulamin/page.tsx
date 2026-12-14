@@ -10,7 +10,7 @@ export default function RegulaminPage() {
   const siteUrl = field(SITE_URL, "adres serwisu")
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 text-zinc-800 dark:text-zinc-200">
+    <main className="mx-auto max-w-3xl px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10 text-zinc-800 dark:text-zinc-200">
       <h1 className="mb-2 text-2xl font-bold">Regulamin serwisu Evently</h1>
       <p className="mb-8 text-sm text-zinc-500">
         Ostatnia aktualizacja: {LEGAL_UPDATED}

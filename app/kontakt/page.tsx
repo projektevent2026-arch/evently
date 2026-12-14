@@ -50,7 +50,7 @@ export default function KontaktPage() {
   const email = field(ADMIN_EMAIL, "e-mail")
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 text-zinc-800 dark:text-zinc-200">
+    <main className="mx-auto max-w-3xl px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10 text-zinc-800 dark:text-zinc-200">
       <h1 className="mb-2 text-2xl font-bold">Kontakt</h1>
       <p className="mb-2">
         Napisz na adres <strong className="break-all">{email}</strong>. Wybierz poniżej temat, a otworzymy gotową

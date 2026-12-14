@@ -715,7 +715,7 @@ export function MobileHome({ initialEvents }: { initialEvents?: Event[] }) {
   ]
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white pb-24">
+    <div className="min-h-screen bg-[#0a0a0a] text-white pb-[calc(9rem+env(safe-area-inset-bottom))]">
       {showCityDropdown && (
         <CityDropdown
           city={city}

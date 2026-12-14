@@ -9,7 +9,7 @@ export default function PolitykaPrywatnosciPage() {
   const adminEmail = field(ADMIN_EMAIL, "e-mail")
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 text-zinc-800 dark:text-zinc-200">
+    <main className="mx-auto max-w-3xl px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-10 text-zinc-800 dark:text-zinc-200">
       <h1 className="mb-2 text-2xl font-bold">
         Polityka Prywatności serwisu Evently
       </h1>
