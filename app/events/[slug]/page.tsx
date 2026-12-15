@@ -62,14 +62,19 @@ export async function generateMetadata(
   const image = event.cover_image_url
     || `${SITE_URL}/og-default.jpg`
 
+  // 2026-12-15: jeden adres kanoniczny dla wyszukiwarek (canonical) i dla podglądu linku (og:url),
+  // żeby Facebook, Messenger i WhatsApp traktowały wersję z UUID i ze slugiem jako to samo wydarzenie.
+  const canonicalUrl = `${SITE_URL}/events/${event.slug || event.id}`
+
   return {
     title: `${event.title} | Evently`,
     description,
     // 2026-12-15 (B5): to samo wydarzenie jest pod UUID (karty na stronie głównej) i pod slugiem.
     // Canonical zawsze wskazuje slug (a gdy go brak, UUID), żeby wyszukiwarka nie liczyła dwóch stron.
-    alternates: { canonical: `${SITE_URL}/events/${event.slug || event.id}` },
+    alternates: { canonical: canonicalUrl },
     ...(state === "ended" ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
+      url: canonicalUrl,
       title: event.title,
       description,
       images: [{ url: image, width: 1200, height: 630, alt: event.title }],
