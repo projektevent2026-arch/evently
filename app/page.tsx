@@ -8,6 +8,27 @@ import { getPublishedEvents } from "@/lib/getPublishedEvents"
 
 export const revalidate = 60
 
+// Szkielet siatki wydarzeń (nagłówek + pigułki kategorii + 8 kart) o tym samym układzie kolumn
+// co EventsGrid: sm 2 kolumny, lg 4 kolumny.
+function EventsGridSkeleton() {
+  return (
+    <div aria-hidden="true" className="pb-8">
+      <div className="h-8 w-64 rounded-lg bg-muted animate-pulse" />
+      <div className="mt-2 h-4 w-32 rounded bg-muted animate-pulse" />
+      <div className="mt-6 flex gap-2">
+        {[0, 1, 2, 3, 4].map(i => (
+          <div key={i} className="h-8 w-24 rounded-full bg-muted animate-pulse" />
+        ))}
+      </div>
+      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="h-72 rounded-2xl bg-muted animate-pulse" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default async function HomePage() {
   // Pierwsze wczytanie wydarzeń PO STRONIE SERWERA — trafia od razu do
   // HTML-a, zamiast czekać na fetch w przeglądarce po hydratacji.
@@ -38,7 +59,12 @@ export default async function HomePage() {
       <div className="hidden md:flex min-h-screen flex-col">
         <Navbar />
         <main className="flex-1">
-          <Suspense fallback={null}>
+          {/* 2026-12-15 (B2): HeroSection i EventsGrid używają useSearchParams, więc w HTML-u z serwera
+              jest tylko fallback, a prawdziwa treść pojawia się po hydratacji. Fallback "null" i mały napis
+              "Ładowanie..." dawały przesunięcie układu (CLS 0,147): hero wskakiwał z wysokością 0 na ~550 px
+              i spychał całą siatkę. Teraz fallbacki rezerwują miejsce o wysokości zbliżonej do docelowej
+              (hero: py-16 + karuzela 420 px na lg), więc nic się nie przesuwa. */}
+          <Suspense fallback={<div aria-hidden="true" className="min-h-[430px] lg:min-h-[548px]" />}>
             <HeroSection />
           </Suspense>
           <div className="mx-auto max-w-7xl px-6 lg:px-8 py-8">
@@ -49,7 +75,7 @@ export default async function HomePage() {
                 </Suspense>
               </aside>
               <div className="flex-1 min-w-0">
-                <Suspense fallback={<div>Ładowanie...</div>}>
+                <Suspense fallback={<EventsGridSkeleton />}>
                   <EventsGrid initialEvents={initialEvents} />
                 </Suspense>
               </div>

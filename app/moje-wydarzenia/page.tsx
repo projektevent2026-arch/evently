@@ -285,7 +285,21 @@ export default function MojeWydarzenia() {
     cursor: "pointer", border: "1px solid " + (active ? "#16a34a" : "#333"),
     background: active ? "#16a34a" : "#1f1f1f", color: active ? "white" : "#9ca3af",
     whiteSpace: "nowrap",
+    // 2026-12-15 (C5): pigułki są teraz <button> (dostępne z klawiatury), więc trzeba zdjąć domyślne
+    // style przycisku, żeby wyglądały tak samo jak wcześniejsze <span>.
+    fontFamily: "inherit", lineHeight: "inherit", appearance: "none", flexShrink: 0,
   })
+
+  // 2026-12-15 (C6): komunikat pustej listy zależy od tego, czy faktycznie coś filtrujemy.
+  // Wcześniej pusta zakładka (np. Szkice, Kosz) pisała "pasujących do filtrów" mimo braku filtrów.
+  const hasActiveFilter = search.trim() !== "" || catFilter !== "all"
+  const emptyTabMessages: Record<string, string> = {
+    published: "Nie masz opublikowanych wydarzeń.",
+    draft: "Nie masz szkiców.",
+    archived: "Archiwum jest puste.",
+    trash: "Kosz jest pusty.",
+    all: "Brak wydarzeń w tej zakładce.",
+  }
 
   const confirming = confirmDelete !== null && deletingId === confirmDelete.id
 
@@ -339,9 +353,9 @@ export default function MojeWydarzenia() {
         {/* Zakładki statusu */}
         <div className="scrollbar-hide" style={{ display: "flex", gap: 6, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
           {STATUS_TABS.map(t => (
-            <span key={t.id} onClick={() => setStatusTab(t.id)} style={pillStyle(statusTab === t.id)}>
+            <button key={t.id} type="button" onClick={() => setStatusTab(t.id)} aria-pressed={statusTab === t.id} style={pillStyle(statusTab === t.id)}>
               {t.label}
-            </span>
+            </button>
           ))}
         </div>
 
@@ -349,9 +363,9 @@ export default function MojeWydarzenia() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
         <div className="scrollbar-hide" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
             {CAT_PILLS.map(c => (
-              <span key={c.id} onClick={() => setCatFilter(c.id)} style={pillStyle(catFilter === c.id)}>
+              <button key={c.id} type="button" onClick={() => setCatFilter(c.id)} aria-pressed={catFilter === c.id} style={pillStyle(catFilter === c.id)}>
                 {c.label}
-              </span>
+              </button>
             ))}
           </div>
           <select
@@ -372,9 +386,20 @@ export default function MojeWydarzenia() {
         {loading ? (
           <p style={{ color: "#6b7280" }}>Ładowanie...</p>
         ) : filtered.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "3rem 1rem", color: "#6b7280" }}>
-            {events.length === 0 ? "Nie masz jeszcze żadnych wydarzeń." : "Brak wydarzeń pasujących do filtrów."}
-          </div>
+          <>
+            {events.length > 0 && (
+              <p style={{ ...noSelect, fontSize: "0.8rem", color: "#6b7280", marginBottom: 10 }}>
+                0 z {events.length}
+              </p>
+            )}
+            <div style={{ textAlign: "center", padding: "3rem 1rem", color: "#6b7280" }}>
+              {events.length === 0
+                ? "Nie masz jeszcze żadnych wydarzeń."
+                : hasActiveFilter
+                  ? "Brak wydarzeń pasujących do filtrów."
+                  : (emptyTabMessages[statusTab] ?? "Brak wydarzeń w tej zakładce.")}
+            </div>
+          </>
         ) : (
           <>
             <p style={{ ...noSelect, fontSize: "0.8rem", color: "#6b7280", marginBottom: 10 }}>
