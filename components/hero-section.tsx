@@ -160,12 +160,14 @@ export function HeroSection() {
                     <>
                       <button
                         onClick={prev}
+                        aria-label="Poprzednie wydarzenie"
                         className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center text-white transition-colors"
                       >
                         <ChevronLeft className="size-4" />
                       </button>
                       <button
                         onClick={next}
+                        aria-label="Następne wydarzenie"
                         className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center text-white transition-colors"
                       >
                         <ChevronRight className="size-4" />
@@ -177,7 +179,9 @@ export function HeroSection() {
                           <button
                             key={i}
                             onClick={() => setCurrent(i)}
-                            className={`w-2 h-2 rounded-full transition-all ${
+                            aria-label={`Wydarzenie ${i + 1} z ${events.length}`}
+                            aria-current={i === current ? "true" : undefined}
+                            className={`relative after:absolute after:-inset-x-0.5 after:-inset-y-2.5 after:content-[''] w-2 h-2 rounded-full transition-all ${
                               i === current ? 'bg-white w-4' : 'bg-white/50'
                             }`}
                           />

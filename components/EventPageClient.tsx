@@ -196,7 +196,7 @@ export default function EventPageClient({ slug, initialEvent }: { slug: string; 
   // wcześniej badge prawie nigdy się nie zapalał dla cykli, patrz
   // effectiveStartDate() w lib/eventFormat.tsx).
   const badgeDate = effectiveStartDate(event.event_dates, event.start_date)
-  const dateBadge = isToday(badgeDate) ? "DZIS" : isTomorrow(badgeDate) ? "JUTRO" : null
+  const dateBadge = isToday(badgeDate) ? "DZIŚ" : isTomorrow(badgeDate) ? "JUTRO" : null
   const phone = safeTel(event.reservation_phone)
   const mapsUrl = navigationUrl({ latitude: event.latitude, longitude: event.longitude, address: event.address, city: event.city })
   // 2026-10-08: program z jednym punktem powtarzającym tytuł wydarzenia nie jest pokazywany (zakładka ani podgląd).
@@ -524,7 +524,7 @@ export default function EventPageClient({ slug, initialEvent }: { slug: string; 
             })()}
 
             <div style={{background:"white",borderRadius:18,padding:"20px 24px",boxShadow:"0 2px 12px rgba(0,0,0,0.07)"}}>
-              <div style={{fontSize:13,fontWeight:700,color:"#9ca3af",textTransform:"uppercase",letterSpacing:0.5,marginBottom:14}}>Szczegoly</div>
+              <div style={{fontSize:13,fontWeight:700,color:"#9ca3af",textTransform:"uppercase",letterSpacing:0.5,marginBottom:14}}>Szczegóły</div>
               <div className="detail-item">
                 <div className="detail-icon-wrap" style={{background:"#eff6ff"}}><Calendar size={16} color="#3b82f6" /></div>
                 <div>

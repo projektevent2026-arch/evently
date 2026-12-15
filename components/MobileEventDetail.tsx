@@ -205,6 +205,7 @@ export default function MobileEventDetail({ slug, initialEvent }: { slug: string
             </button>
             <button
               onClick={handleShare}
+              aria-label="Udostępnij wydarzenie"
               className="w-8 h-8 rounded-full bg-black/55 border border-white/18 flex items-center justify-center text-sm text-white"
             >
               ↗

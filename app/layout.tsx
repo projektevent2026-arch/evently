@@ -16,7 +16,7 @@ const _spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-spac
 
 export const metadata: Metadata = {
   title: 'Evently - Odkryj najlepsze wydarzenia w Twojej okolicy',
-  description: 'Platforma do odkrywania lokalnych wydarzen w Polsce. Koncerty, festiwale, kultura, sport i wiele wiecej.',
+  description: 'Platforma do odkrywania lokalnych wydarzeń w Polsce. Koncerty, festiwale, kultura, sport i wiele więcej.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
