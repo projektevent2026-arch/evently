@@ -6,14 +6,17 @@ import { MapPin, Plus, Heart, User } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { supabase } from "@/lib/supabase"
 import { useFavorites } from "@/hooks/useFavorites"
+import { useAuth } from "@/hooks/useAuth"
 import { RoleBadge } from "@/components/RoleBadge"
 
 export function Navbar() {
-  const [user, setUser] = useState<any>(null)
-  const [isAdmin, setIsAdmin] = useState(false)
-  // Osobna flaga od isAdmin — organizator dostaje inny link ("Moje
-  // wydarzenia" zamiast "Panel"), bo nie ma dostępu do pełnego /admin.
-  const [isOrganizer, setIsOrganizer] = useState(false)
+  // 2026-12-16 (B12): stan konta z jednego miejsca (useAuth) zamiast osobnego sprawdzania tutaj.
+  // Wcześniej nagłówek najpierw dostawał samego użytkownika, a rolę osobnym zapytaniem, więc przez
+  // chwilę pokazywał "Zaloguj się", potem zielone "Wyloguj się", a dopiero potem menu organizatora.
+  // Teraz: dopóki nic nie wiadomo, prawa strona jest pusta; potem rysujemy ostatnio znany stan
+  // (hint), a po potwierdzeniu sesji prawdziwy. Hint służy tylko do wyglądu, nigdy do uprawnień.
+  const { user, role, loading, hint } = useAuth()
+
   // 2026-09-30: awatar + rozwijane menu (Mój profil / Wyloguj się) zamiast
   // samego tekstowego "Wyloguj się" — wizualny znak zalogowania, tylko dla
   // organizatorów (mają stronę profilu; admin na razie nie).
@@ -37,39 +40,44 @@ export function Navbar() {
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [menuOpen])
+
   // Ulubione na localStorage — NIE wymagają konta. Licznik zsynchronizowany z sercami.
   const { count } = useFavorites()
 
+  // Awatar tylko dla potwierdzonego organizatora (nie z hintu).
+  const userId = user?.id ?? null
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user)
-      if (data.user) {
-        supabase
-          .from("profiles")
-          .select("role, avatar_url")
-          .eq("id", data.user.id)
-          .single()
-          .then(({ data: profile }) => {
-            setIsAdmin(profile?.role === "admin" || profile?.role === "moderator")
-            setIsOrganizer(profile?.role === "organizer")
-            setAvatarUrl(profile?.avatar_url || "")
-          })
-      }
-    })
+    if (!userId || role !== "organizer") {
+      setAvatarUrl("")
+      return
+    }
+    let cancelled = false
+    supabase
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", userId)
+      .single()
+      .then(({ data }) => {
+        if (!cancelled) setAvatarUrl(data?.avatar_url || "")
+      })
+    return () => { cancelled = true }
+  }, [userId, role])
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
-      setUser(session?.user ?? null)
-      if (!session?.user) {
-        setIsAdmin(false)
-        setIsOrganizer(false)
-      }
-    })
+  // Co rysujemy po prawej stronie:
+  //  - unknown: sesja jeszcze sprawdzana i brak ostatnio znanego stanu -> puste miejsce,
+  //  - w trakcie sprawdzania z hintem -> ostatnio znany stan,
+  //  - po sprawdzeniu -> prawdziwy stan.
+  const unknown = loading && (hint === undefined || hint === null)
+  const shownLoggedIn = loading ? hint !== "none" : !!user
+  const shownRole = loading ? hint : role
+  const isAdmin = shownLoggedIn && (shownRole === "admin" || shownRole === "moderator")
+  const isOrganizer = shownLoggedIn && shownRole === "organizer"
 
-    return () => listener.subscription.unsubscribe()
-  }, [])
-
+  // 2026-12-16 (C12): scope "local" = wylogowanie tylko na tym urządzeniu (wcześniej domyślnie
+  // "global" wylogowywało też telefon, gdy ktoś wylogował się na komputerze).
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    setMenuOpen(false)
+    await supabase.auth.signOut({ scope: "local" })
     window.location.href = "/"
   }
 
@@ -110,13 +118,13 @@ export function Navbar() {
             Ulubione
           </Link>
 
-          {user && isAdmin && (
+          {!unknown && isAdmin && (
             // Osobnego napisu "Panel" już nie ma: odznaka (Administrator/Moderator)
             // jest linkiem do /admin. Poniżej breakpointu sm panel jest w "Więcej".
             <RoleBadge href="/admin" className="hidden sm:inline-block" />
           )}
 
-          {user && isOrganizer && (
+          {!unknown && isOrganizer && (
             <Link
               href="/moje-wydarzenia"
               className="hidden sm:block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -125,7 +133,11 @@ export function Navbar() {
             </Link>
           )}
 
-          {user && isOrganizer ? (
+          {unknown ? (
+            // Puste miejsce na czas sprawdzania sesji: bez "Zaloguj się" ani "Wyloguj się",
+            // które za chwilę by zniknęły.
+            <span aria-hidden="true" className="inline-block size-8" />
+          ) : isOrganizer ? (
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen(v => !v)}
@@ -156,7 +168,7 @@ export function Navbar() {
                 </div>
               )}
             </div>
-          ) : user ? (
+          ) : shownLoggedIn ? (
             <button
               onClick={handleLogout}
               className="text-sm font-medium text-primary hover:underline"

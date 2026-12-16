@@ -7,10 +7,17 @@ import type { User } from "@supabase/supabase-js"
 // najpierw samo "Wyloguj się", a "Mój profil" i "Moje wydarzenia" dopiero po chwili (przeskok układu).
 //
 // 2026-10-29: `hint` = ostatnio znany stan konta zapamiętany w przeglądarce ("none" albo rola).
-// Dzięki niemu ekran "Więcej" już w pierwszej klatce wie, ile wierszy będzie miała sekcja "Konto",
-// i rysuje zaślepkę tej samej wysokości. Hint służy WYŁĄCZNIE do układu strony (liczba wierszy),
-// nigdy do uprawnień: prawdziwe dane (user, role) i tak przychodzą z Supabase.
-const HINT_KEY = "evently_auth_hint"
+// Służy WYŁĄCZNIE do wyglądu (co narysować, zanim Supabase potwierdzi sesję), nigdy do uprawnień:
+// prawdziwe dane (user, role) i tak przychodzą z Supabase, a dostępu pilnuje proxy.ts na serwerze.
+//
+// 2026-12-16: hint ma trzy stany:
+//   undefined = jeszcze nieodczytany (serwer i pierwsza klatka przed odczytem localStorage),
+//   null      = odczytany, ale go nie ma (pierwsza wizyta na tym urządzeniu),
+//   string    = ostatnio znany stan ("none", "organizer", "admin", ...).
+// Komponenty w stanie undefined/null rysują puste miejsce albo zaślepkę, a NIGDY wersję dla gościa.
+// Wcześniej startowało od null i serwer zawsze wysyłał "niezalogowany", więc nagłówek pokazywał
+// "Zaloguj się", a potem "Wyloguj się", zanim pojawiło się właściwe menu (błąd B12 z raportu QA).
+export const HINT_KEY = "evently_auth_hint"
 
 function readHint(): string | null {
   try {
@@ -32,9 +39,9 @@ export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
   const [role, setRole] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [hint, setHint] = useState<string | null>(null)
+  const [hint, setHint] = useState<string | null | undefined>(undefined)
 
-  // Layout effect (przed pierwszym rysowaniem), żeby nie było klatki z błędną wysokością.
+  // Layout effect (przed pierwszym rysowaniem po hydracji), żeby nie było klatki z błędnym stanem.
   useLayoutEffect(() => {
     setHint(readHint())
   }, [])

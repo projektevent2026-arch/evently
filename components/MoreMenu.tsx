@@ -58,7 +58,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 // Ile wierszy ma sekcja "Konto" dla danego stanu konta (musi się zgadzać z renderowaniem niżej):
 // organizator = Mój profil + Moje wydarzenia + Wyloguj (3), admin/moderator = Panel admina + Wyloguj (2),
 // pozostali zalogowani = Wyloguj (1), niezalogowany = Zaloguj się (1).
-function expectedAccountRows(hint: string | null): number {
+function expectedAccountRows(hint: string | null | undefined): number {
   if (hint === "organizer") return 3
   if (hint === "admin" || hint === "moderator") return 2
   return 1
@@ -67,8 +67,9 @@ function expectedAccountRows(hint: string | null): number {
 export default function MoreMenu() {
   const { user, role, loading, hint } = useAuth()
 
+  // 2026-12-16 (C12): scope "local" = wylogowanie tylko na tym urządzeniu.
   async function logout() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: "local" })
     window.location.href = "/"
   }
 
@@ -77,8 +78,10 @@ export default function MoreMenu() {
   // prawdziwe wiersze (Mój profil itd.) i nic nie przeskakuje. Hint służy TYLKO do wyglądu menu,
   // nigdy do uprawnień: dostępu do /admin i /moje-wydarzenia pilnuje proxy.ts po stronie serwera,
   // a po załadowaniu sesji wiersze są i tak przeliczone z prawdziwych danych (user, role).
-  // Zaślepki zostają tylko, gdy hintu jeszcze nie ma (pierwsza wizyta na tym urządzeniu).
-  const showSkeleton = loading && hint === null
+  // Zaślepki zostają tylko, gdy hintu jeszcze nie ma: przed jego odczytem (undefined, m.in. HTML
+  // z serwera) i przy pierwszej wizycie na tym urządzeniu (null). 2026-12-16: wcześniej przy
+  // undefined/null nie było zaślepek i sekcja "Konto" przez chwilę była pusta.
+  const showSkeleton = loading && (hint === undefined || hint === null)
   const shownUser = loading ? hint !== "none" : !!user
   const shownRole = loading ? hint : role
   const isStaff = shownRole === "admin" || shownRole === "moderator"
