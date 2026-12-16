@@ -251,16 +251,24 @@ export default function DodajWydarzenie() {
   // mówił to, co będzie prawdą po sprawdzeniu roli, zamiast najpierw pokazać tekst dla gościa
   // ("po weryfikacji") i po chwili zmienić go na tekst dla organizatora ("od razu, bez kolejki").
   // Nigdy nie wpływa na status zgłoszenia ani uprawnienia: to nadal decyduje userRole.
-  const [roleHint, setRoleHint] = useState<string | null>(null)
+  // 2026-12-16: undefined = podpowiedź jeszcze nieodczytana (serwer i pierwsza klatka przed
+  // odczytem localStorage), null = odczytana, ale jej nie ma. Dopóki nic nie wiadomo, podtytuł
+  // jest PUSTY (patrz niżej), zamiast pokazywać tekst dla gościa i zmieniać go po chwili.
+  const [roleHint, setRoleHint] = useState<string | null | undefined>(undefined)
   useLayoutEffect(() => {
     try {
       setRoleHint(localStorage.getItem("evently_auth_hint"))
     } catch {
-      // localStorage niedostępny (tryb prywatny): podtytuł po prostu pokaże tekst dla gościa
+      setRoleHint(null)
     }
   }, [])
   // Tylko do napisu pod nagłówkiem. Po sprawdzeniu roli = prawdziwa rola.
-  const subtitleRole = roleChecked ? userRole : roleHint
+  // "unknown" = jeszcze nie wiemy (pokazujemy pustą linię tej samej wysokości).
+  const subtitleRole: string | null =
+    roleChecked ? userRole
+    : roleHint === "organizer" ? "organizer"
+    : roleHint === "none" || roleHint === "user" ? "guest"
+    : "unknown"
   const [editId, setEditId] = useState<string | null>(null)
   const [editNotAllowed, setEditNotAllowed] = useState(false)
   // 2026-09-30: status wydarzenia w momencie wczytania edycji — potrzebny
@@ -919,14 +927,16 @@ try {
 
       <div style={{maxWidth:760,margin:"2rem auto",padding:"0 1rem",paddingBottom:"calc(6rem + env(safe-area-inset-bottom))"}}>
 
-        <div style={{marginBottom:"1.5rem"}}>
+      <div style={{marginBottom:"1.5rem"}}>
           <h1 style={{fontSize:"1.75rem",fontWeight:800,color:"#111827",margin:"0 0 6px"}}>
             {editId ? "Edytuj wydarzenie" : "Dodaj wydarzenie"}
           </h1>
-          <p style={{color:"#6b7280",margin:0}}>
-            {subtitleRole === "organizer"
-              ? (editId ? "Zmiany zapiszą się od razu, bez kolejki." : "Twoje wydarzenie zostanie opublikowane od razu, bez kolejki.")
-              : "Wypełnij formularz — opublikujemy je bezpłatnie po weryfikacji."}
+          <p style={{color:"#6b7280",margin:0,minHeight:"1.5em"}}>
+            {subtitleRole === "unknown"
+              ? "\u00a0"
+              : subtitleRole === "organizer"
+                ? (editId ? "Zmiany zapiszą się od razu, bez kolejki." : "Twoje wydarzenie zostanie opublikowane od razu, bez kolejki.")
+                : "Wypełnij formularz — opublikujemy je bezpłatnie po weryfikacji."}
           </p>
         </div>
 
