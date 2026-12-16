@@ -3,6 +3,7 @@ import { Inter, Space_Grotesk } from 'next/font/google'
 import { AnalyticsWithOptOut } from '@/components/AnalyticsWithOptOut'
 import BottomNav from '@/components/BottomNav'
 import { SiteFooter } from '@/components/SiteFooter'
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import './globals.css'
 // 2026-09-22: usunięty stąd import "leaflet/dist/leaflet.css" — ładował się
 // GLOBALNIE na każdej stronie (nawet /login, /regulamin, gdzie nie ma
@@ -59,6 +60,7 @@ export default function RootLayout({
             — Twoje własne wejścia (na TYM urządzeniu/przeglądarce)
             przestaną być liczone, reszta odwiedzających bez zmian. */}
         <AnalyticsWithOptOut />
+        <ServiceWorkerRegister />
       </body>
     </html>
   )
