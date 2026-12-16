@@ -1,7 +1,7 @@
 import { ADMIN_NAME, ADMIN_EMAIL, LEGAL_UPDATED, field } from "@/lib/siteConfig"
 
 export const metadata = {
-  title: "Polityka Prywatności — Evently",
+  title: "Polityka Prywatności | Evently",
 }
 
 export default function PolitykaPrywatnosciPage() {

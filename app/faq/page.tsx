@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "FAQ — Evently",
+  title: "FAQ | Evently",
   description: "Najczęstsze pytania o serwis Evently: dodawanie wydarzeń, konta organizatorów, ulubione, dane osobowe.",
 }
 

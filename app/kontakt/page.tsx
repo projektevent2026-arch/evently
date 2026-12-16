@@ -2,7 +2,7 @@ import { ADMIN_EMAIL, field } from "@/lib/siteConfig"
 import { ContactActions } from "@/components/ContactActions"
 
 export const metadata = {
-  title: "Kontakt — Evently",
+  title: "Kontakt | Evently",
 }
 
 // Tematy i szablony. Szablon zgłoszenia treści odpowiada §7 regulaminu (pkt 2 a-d)

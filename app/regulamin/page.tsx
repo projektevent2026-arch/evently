@@ -1,7 +1,7 @@
 import { ADMIN_NAME, ADMIN_EMAIL, SITE_URL, LEGAL_UPDATED, field } from "@/lib/siteConfig"
 
 export const metadata = {
-  title: "Regulamin — Evently",
+  title: "Regulamin | Evently",
 }
 
 export default function RegulaminPage() {

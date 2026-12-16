@@ -8,6 +8,7 @@ import { safeProfileUrl, displayUrl, safeUrl } from "@/lib/safeUrl"
 import { EventCard, type EventData } from "@/components/event-card"
 import { MobileEventRow, type MobileEventRowData } from "@/components/MobileEventRow"
 import { ArrowLeft, Building2, Globe, MapPin } from "lucide-react"
+import { pluralWydarzenia } from "@/lib/eventFormat"
 
 // 2026-09-30: publiczna strona organizatora — "zobacz wszystkie jego
 // ogłoszenia" z karty Organizator na stronie wydarzenia. Dane profilu z
@@ -257,7 +258,7 @@ export default function OrganizatorPage() {
                     </>
                   )}
                   <span>
-                    {events.length} {events.length === 1 ? "wydarzenie" : events.length < 5 ? "wydarzenia" : "wydarzeń"}
+                    {events.length} {pluralWydarzenia(events.length)}
                   </span>
                 </p>
               </div>

@@ -56,6 +56,23 @@ export default function MobileEventDetail({ slug, initialEvent }: { slug: string
   const [event, setEvent] = useState<any>(serverEvent)
   const [loading, setLoading] = useState(!serverEvent)
   const [activeTab, setActiveTab] = useState(0)
+
+  // 2026-12-16 (C11): pasek informacji (data, godzina, cena, miejsce) przewija się poziomo i na wąskim
+  // ekranie ostatnia pozycja bywała ucięta ("Wol") bez żadnego sygnału, że jest więcej. Pokazujemy
+  // delikatne zanikanie przy prawej krawędzi, dopóki jest co przewijać.
+  const [infoBarEl, setInfoBarEl] = useState<HTMLDivElement | null>(null)
+  const [infoBarMore, setInfoBarMore] = useState(false)
+  useEffect(() => {
+    if (!infoBarEl) return
+    const update = () => setInfoBarMore(infoBarEl.scrollWidth - infoBarEl.clientWidth - infoBarEl.scrollLeft > 4)
+    update()
+    infoBarEl.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      infoBarEl.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [infoBarEl])
   // Ulubione na localStorage — bez kont. Zsynchronizowane z kartami i stroną /ulubione.
   const { isFavorite, toggleFavorite } = useFavorites()
 
@@ -228,7 +245,8 @@ export default function MobileEventDetail({ slug, initialEvent }: { slug: string
       </div>
 
       {/* ── INFO BAR ── */}
-      <div className="flex bg-zinc-950 border-b border-zinc-800 overflow-x-auto scrollbar-hide">
+      <div className="relative">
+      <div ref={setInfoBarEl} className="flex bg-zinc-950 border-b border-zinc-800 overflow-x-auto scrollbar-hide">
         {[
           {
             icon: '📅',
@@ -251,8 +269,10 @@ export default function MobileEventDetail({ slug, initialEvent }: { slug: string
               ? durationBetween(occ.startTime, occ.endTime)
               : '',
           },
-          { icon: '📍', value: event.city || event.address || '—' },
+          // Cena przed miastem: to najkrótsza i najważniejsza informacja (czy wstęp jest wolny), więc
+          // nie powinna być tą, która ucina się na krawędzi.
           { icon: '🎟️', value: event.is_free ? 'Wolny' : (formatPrice(event.price_from, event.price_currency) ?? 'Płatne'), subtext: event.is_free ? '' : (cleanPriceNote(event.price_note) ?? ''), green: event.is_free },
+          { icon: '📍', value: event.city || event.address || '—' },
         ].map((item, i) => (
           <div key={i} className="flex items-center gap-1.5 px-2 py-1.5 border-r border-zinc-800 flex-shrink-0 last:border-r-0">
             <div className="w-6 h-6 rounded-lg bg-zinc-800 flex items-center justify-center text-[10px] flex-shrink-0">
@@ -268,6 +288,10 @@ export default function MobileEventDetail({ slug, initialEvent }: { slug: string
             </div>
           </div>
         ))}
+      </div>
+      {infoBarMore && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-zinc-950 to-transparent" />
+      )}
       </div>
 
       {/* ── TABS ── */}
