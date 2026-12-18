@@ -3,11 +3,14 @@
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { MapPin, Plus, Heart, User } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { supabase } from "@/lib/supabase"
 import { useFavorites } from "@/hooks/useFavorites"
 import { useAuth } from "@/hooks/useAuth"
 import { RoleBadge } from "@/components/RoleBadge"
+
+// Ostatnio znany adres awatara organizatora (tylko do wyglądu, patrz niżej).
+const AVATAR_HINT_KEY = "evently_avatar_hint"
 
 export function Navbar() {
   // 2026-12-16 (B12): stan konta z jednego miejsca (useAuth) zamiast osobnego sprawdzania tutaj.
@@ -44,11 +47,28 @@ export function Navbar() {
   // Ulubione na localStorage — NIE wymagają konta. Licznik zsynchronizowany z sercami.
   const { count } = useFavorites()
 
-  // Awatar tylko dla potwierdzonego organizatora (nie z hintu).
+  // 2026-12-18 (B12): awatar organizatora też ma "ostatnio znaną" wartość w localStorage, tak jak
+  // hint roli. Wcześniej ikona użytkownika zamieniała się na zdjęcie dopiero po osobnym zapytaniu,
+  // już po tym, jak reszta nagłówka była gotowa (widoczny przeskok). Odczyt w layout effect, czyli
+  // przed pierwszym rysowaniem po hydracji. Służy tylko do wyglądu.
+  useLayoutEffect(() => {
+    try {
+      const saved = localStorage.getItem(AVATAR_HINT_KEY)
+      if (saved) setAvatarUrl(saved)
+    } catch {
+      // localStorage niedostępny: bez podpowiedzi awatar pojawi się po zapytaniu, jak dotąd
+    }
+  }, [])
+
+  // Awatar pobieramy tylko dla potwierdzonego organizatora (nie z hintu). Dopóki sesja jest
+  // sprawdzana (loading), nic nie czyścimy, bo user i role są wtedy jeszcze puste i skasowalibyśmy
+  // zapamiętany awatar przy każdym wejściu na stronę.
   const userId = user?.id ?? null
   useEffect(() => {
+    if (loading) return
     if (!userId || role !== "organizer") {
       setAvatarUrl("")
+      try { localStorage.removeItem(AVATAR_HINT_KEY) } catch {}
       return
     }
     let cancelled = false
@@ -57,11 +77,18 @@ export function Navbar() {
       .select("avatar_url")
       .eq("id", userId)
       .single()
-      .then(({ data }) => {
-        if (!cancelled) setAvatarUrl(data?.avatar_url || "")
+      .then(({ data, error }) => {
+        // Błąd zapytania: zostawiamy to, co jest (nie kasujemy zapamiętanego awatara).
+        if (cancelled || error) return
+        const url = data?.avatar_url || ""
+        setAvatarUrl(url)
+        try {
+          if (url) localStorage.setItem(AVATAR_HINT_KEY, url)
+          else localStorage.removeItem(AVATAR_HINT_KEY)
+        } catch {}
       })
     return () => { cancelled = true }
-  }, [userId, role])
+  }, [userId, role, loading])
 
   // Co rysujemy po prawej stronie:
   //  - unknown: sesja jeszcze sprawdzana i brak ostatnio znanego stanu -> puste miejsce,
@@ -121,7 +148,9 @@ export function Navbar() {
           {!unknown && isAdmin && (
             // Osobnego napisu "Panel" już nie ma: odznaka (Administrator/Moderator)
             // jest linkiem do /admin. Poniżej breakpointu sm panel jest w "Więcej".
-            <RoleBadge href="/admin" className="hidden sm:inline-block" />
+            // 2026-12-18 (B12): rola przekazana z useAuth (hint albo potwierdzona). Bez tego odznaka
+            // robiła własne zapytania i pojawiała się dopiero po nich, już po reszcie nagłówka.
+            <RoleBadge href="/admin" role={shownRole ?? null} className="hidden sm:inline-block" />
           )}
 
           {!unknown && isOrganizer && (

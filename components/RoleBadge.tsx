@@ -18,20 +18,26 @@ const LABELS: Record<string, string> = {
 // Bez `href` odznaka jest zwykłą etykietą (strony admina). Z `href` staje się
 // linkiem, np. w górnym pasku: kliknięcie "Administrator" prowadzi do panelu,
 // więc osobny napis "Panel" nie jest potrzebny.
-export function RoleBadge({ className = "", href }: { className?: string; href?: string }) {
-  const [label, setLabel] = useState<string | null>(null)
+//
+// 2026-12-18 (B12): opcjonalny `role` (z useAuth w górnym pasku). Gdy jest podany (nawet jako null),
+// odznaka niczego sama nie pobiera i rysuje się od razu z podanej roli, więc nie wskakuje do nagłówka
+// dopiero po własnych zapytaniach. Bez `role` (strony admina) działa jak dotąd.
+export function RoleBadge({ className = "", href, role }: { className?: string; href?: string; role?: string | null }) {
+  const controlled = role !== undefined
+  const [fetched, setFetched] = useState<string | null>(null)
 
   useEffect(() => {
+    if (controlled) return
     let cancelled = false
 
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
-        if (!cancelled) setLabel(null)
+        if (!cancelled) setFetched(null)
         return
       }
       const { data } = await supabase.from("profiles").select("role").eq("id", user.id).single()
-      if (!cancelled) setLabel(LABELS[data?.role ?? ""] ?? null)
+      if (!cancelled) setFetched(LABELS[data?.role ?? ""] ?? null)
     }
 
     load()
@@ -40,8 +46,9 @@ export function RoleBadge({ className = "", href }: { className?: string; href?:
       cancelled = true
       listener.subscription.unsubscribe()
     }
-  }, [])
+  }, [controlled])
 
+  const label = controlled ? (LABELS[role ?? ""] ?? null) : fetched
   if (!label) return null
 
   const base =
