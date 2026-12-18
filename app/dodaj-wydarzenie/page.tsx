@@ -652,8 +652,12 @@ try {
   const first = sortedDates[0]
   const last = sortedDates[sortedDates.length - 1]
   const start = first.date + "T" + first.from
+  // 2026-12-18 (A8): koniec imprezy kilkudniowej = godzina "Do" ostatniego dnia, a gdy jej brak, "Od".
+  // Wcześniej brało zawsze "Od", więc impreza 10:00–16:00 kończyła się w bazie o 10:00 i mogła
+  // zniknąć w trakcie ostatniego dnia. "Do" wcześniejsze niż "Od" (impreza po północy) pomijamy.
+  const lastEnd = last.to && last.to > last.from ? last.to : last.from
   const end = last.date !== first.date
-    ? (last.from ? last.date + "T" + last.from : last.date)
+    ? (lastEnd ? last.date + "T" + lastEnd : last.date)
     : null
 
   const isOrganizer = userRole === "organizer"
