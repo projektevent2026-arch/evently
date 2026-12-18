@@ -17,6 +17,16 @@ import type { User } from "@supabase/supabase-js"
 // Komponenty w stanie undefined/null rysują puste miejsce albo zaślepkę, a NIGDY wersję dla gościa.
 // Wcześniej startowało od null i serwer zawsze wysyłał "niezalogowany", więc nagłówek pokazywał
 // "Zaloguj się", a potem "Wyloguj się", zanim pojawiło się właściwe menu (błąd B12 z raportu QA).
+//
+// 2026-12-18 (C): dwie poprawki odporności.
+//  1) Błąd zapytania o rolę (np. chwilowy brak sieci) nie zmienia już roli ani nie zapisuje hintu.
+//     Wcześniej błąd dawał rolę "user" i ten fałszywy stan lądował w localStorage, więc organizator
+//     widział zwykłe "Wyloguj się" bez swojego menu także przy następnej wizycie.
+//     Brak wiersza w profiles to nadal rola "user" (maybeSingle zwraca wtedy data = null bez błędu).
+//  2) `loading` kończy się zawsze (try/finally), także gdy getSession() rzuci wyjątek albo zwróci
+//     błąd. Przy błędzie getSession hint też zostaje nietknięty.
+//  3) Zdarzenie INITIAL_SESSION pomijamy w nasłuchu: stan początkowy ustawia już getSession() niżej,
+//     więc to samo zapytanie o rolę szło dwa razy na każde wejście na stronę.
 export const HINT_KEY = "evently_auth_hint"
 
 function readHint(): string | null {
@@ -47,33 +57,56 @@ export function useAuth() {
   }, [])
 
   async function fetchRole(userId: string) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", userId)
-      .single()
+      .maybeSingle()
+    if (error) {
+      // Nie wiemy, jaka jest rola: zostawiamy poprzedni stan i NIE zapisujemy hintu.
+      console.error("[Evently] Nie udało się pobrać roli:", error.message)
+      return
+    }
     const r = data?.role ?? "user"
     setRole(r)
     writeHint(r)
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      const u = session?.user ?? null
-      setUser(u)
-      if (u) await fetchRole(u.id)
-      else { setRole(null); writeHint("none") }
-      setLoading(false)
-    })
+    let active = true
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    async function init() {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession()
+        if (!active) return
+        if (error) {
+          console.error("[Evently] Nie udało się sprawdzić sesji:", error.message)
+          return
+        }
+        const u = session?.user ?? null
+        setUser(u)
+        if (u) await fetchRole(u.id)
+        else { setRole(null); writeHint("none") }
+      } catch (err) {
+        console.error("[Evently] Błąd sprawdzania sesji:", err)
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    init()
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION") return
       const u = session?.user ?? null
       setUser(u)
       if (u) fetchRole(u.id)
       else { setRole(null); writeHint("none") }
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   return { user, role, loading, hint }
