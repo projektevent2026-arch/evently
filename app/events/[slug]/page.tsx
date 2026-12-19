@@ -25,7 +25,7 @@ const supabase = createClient(
 const getEventRow = cache(async (slug: string) => {
   const { data, error } = await supabase
     .from("public_events")
-    .select("id, slug, title, short_description, cover_image_url, city, start_date, status, deleted_at, photos_url, updated_at")
+    .select("id, slug, title, short_description, cover_image_url, image_url, city, start_date, status, deleted_at, photos_url, updated_at")
     .eq(/^[0-9a-f-]{36}$/i.test(slug) ? "id" : "slug", slug)
     .maybeSingle()
   return { event: data, failed: !!error }
@@ -62,7 +62,10 @@ export async function generateMetadata(
   // 2026-12-15: podgląd linku to plakat przerobiony na JPG 1200×630 (app/api/og/[id]/route.ts),
   // żeby pionowe plakaty też dawały duży podgląd na Facebooku. ?v= zmienia się przy każdej edycji
   // wydarzenia, więc Facebook i Messenger pobiorą nowy obrazek, gdy zmienisz plakat.
-  const image = event.cover_image_url
+  // 2026-12-19 (B2): zdjęcie z `cover_image_url`, a gdy go brak, sam plakat (`image_url`). Endpoint
+  // /api/og robi dokładnie ten sam wybór, więc wydarzenie z samym plakatem miało wcześniej grafikę
+  // domyślną w podglądzie linku, choć obrazek był dostępny.
+  const image = (event.cover_image_url || event.image_url)
     ? `${SITE_URL}/api/og/${event.id}?v=${event.updated_at ? Date.parse(event.updated_at) : 0}`
     : `${SITE_URL}/og-default.jpg`
 
