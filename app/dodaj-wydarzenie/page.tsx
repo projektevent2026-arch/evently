@@ -19,6 +19,7 @@ import { splitPostalCode } from "@/lib/postalCode"
 import { cleanPriceNote } from "@/lib/formatPrice"
 import { revalidateHome } from "@/lib/revalidateHome"
 import { publishedFilter } from "@/lib/publishedFilter"
+import TurnstileWidget, { type TurnstileHandle } from "@/components/TurnstileWidget"
 
 const LocationPicker = dynamic(
   () => import("@/components/admin/LocationPicker"),
@@ -246,6 +247,12 @@ export default function DodajWydarzenie() {
   // wydarzyło się przy pierwszym teście. Przycisk "Wyślij" zostaje
   // zablokowany, dopóki roleChecked nie jest true.
   const [roleChecked, setRoleChecked] = useState(false)
+  // 2026-12-30 (B6): Turnstile chroni zgłoszenia gości. Token jest jednorazowy, więc po każdej próbie
+  // wysyłki widget dostaje reset() i wydaje nowy. Organizator (zalogowany) nie przechodzi Turnstile.
+  const turnstileRef = useRef<TurnstileHandle>(null)
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileFailed, setTurnstileFailed] = useState(false)
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ""
   // 2026-12-13: ostatnio znany stan konta zapamiętany w przeglądarce (ten sam klucz co w
   // hooks/useAuth.ts). Służy WYŁĄCZNIE do tego, żeby podtytuł pod nagłówkiem od pierwszej klatki
   // mówił to, co będzie prawdą po sprawdzeniu roli, zamiast najpierw pokazać tekst dla gościa
@@ -746,7 +753,68 @@ try {
   // Nowe wydarzenie — formularz publiczny (status pending, source public)
   // albo organizator dodający coś nowego (status published od razu,
   // source organizer, created_by ustawiony żeby mógł to później edytować).
-    // B17/B8: id nadajemy sami, bo po zawężeniu polityki SELECT anonim nie odczyta własnego, jeszcze
+    // 2026-12-30 (B6): zgłoszenie gościa idzie przez /api/submit-event (Turnstile, limit na IP, walidacja
+  // i zapis po stronie serwera). Anon nie ma już prawa INSERT do tabel wydarzeń (migracja 0010), więc
+  // bezpośredni zapis z przeglądarki, jak ma organizator, dla gościa już by nie zadziałał.
+  if (!isOrganizer) {
+    if (!turnstileToken) {
+      setError(turnstileFailed
+        ? "Zabezpieczenie antyspamowe się nie załadowało. Wyłącz blokadę reklam dla tej strony, odśwież ją i spróbuj ponownie."
+        : "Trwa sprawdzanie zabezpieczenia antyspamowego. Poczekaj chwilę i wyślij jeszcze raz.")
+      return
+    }
+    let res: Response
+    try {
+      res = await fetch("/api/submit-event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          turnstileToken,
+          title: form.title,
+          description: form.description,
+          city: form.city,
+          address: form.address,
+          venue_name: form.venue_name,
+          country_code: form.country_code,
+          category: form.category,
+          cover_image_url: form.cover_image_url,
+          image_url: form.image_url,
+          ticket_url: form.ticket_url,
+          website_url: form.website_url,
+          photos_url: form.photos_url,
+          reservation_phone: form.reservation_phone,
+          phone_declared: form.phone_declared,
+          organizer_name: form.organizer_name,
+          organizer_email: form.organizer_email,
+          is_free: form.is_free,
+          price_from: form.price_from,
+          price_currency: form.price_currency,
+          price_note: form.price_note,
+          latitude: form.latitude,
+          longitude: form.longitude,
+          location_notes: form.location_notes,
+          schedule: form.schedule,
+          dates: sortedDates.map(d => ({ date: d.date, from: d.from, to: d.to })),
+        }),
+      })
+    } catch {
+      // Token mógł zostać zużyty mimo braku odpowiedzi, więc zawsze prosimy o nowy.
+      turnstileRef.current?.reset()
+      setError("Błąd sieci. Sprawdź połączenie i spróbuj ponownie.")
+      return
+    }
+    const result = await res.json().catch(() => null)
+    turnstileRef.current?.reset()
+    if (!res.ok) {
+      setError(result?.error || "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.")
+      return
+    }
+    setSubmitted(true)
+    return
+  }
+
+  // Od tego miejsca tylko zalogowany organizator: zapis bezpośrednio, RLS pilnuje reszty.
+  // B17/B8: id nadajemy sami, bo po zawężeniu polityki SELECT anonim nie odczyta własnego, jeszcze
   // oczekującego wiersza, więc zapis z .select("id") przestałby działać.
   const newEventId = crypto.randomUUID()
   let usedSlug = ""
@@ -1457,6 +1525,22 @@ try {
                       To inne wydarzenie, dodaj mimo to
                     </button>
                   </div>
+                </div>
+              )}
+
+              {roleChecked && userRole !== "organizer" && (
+                <div>
+                  <TurnstileWidget
+                    ref={turnstileRef}
+                    siteKey={turnstileSiteKey}
+                    onToken={setTurnstileToken}
+                    onUnavailable={() => setTurnstileFailed(true)}
+                  />
+                  {turnstileFailed && (
+                    <p style={{color:"#b45309",fontSize:"0.8rem",margin:"0.5rem 0 0",lineHeight:1.4}}>
+                      Nie udało się uruchomić zabezpieczenia antyspamowego. Wyłącz blokadę reklam dla tej strony i odśwież ją, inaczej nie wyślesz zgłoszenia.
+                    </p>
+                  )}
                 </div>
               )}
 

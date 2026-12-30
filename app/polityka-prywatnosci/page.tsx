@@ -127,7 +127,8 @@ export default function PolitykaPrywatnosciPage() {
         <p>
           Dane są przechowywane i przetwarzane z wykorzystaniem usług dostawców
           infrastruktury: Supabase (baza danych, logowanie, pliki), Vercel
-          (hosting i statystyki) oraz Upstash (ograniczanie liczby zapytań).
+          (hosting i statystyki), Upstash (ograniczanie liczby zapytań) oraz
+          Cloudflare (Turnstile, ochrona formularza zgłoszeń przed botami).
           Funkcje wspomagane przez AI obsługuje Anthropic, a mapy i adresy —
           CARTO i OpenStreetMap, w zakresie opisanym w pkt 2. Dostawcy ci mogą
           przetwarzać dane poza Europejskim Obszarem Gospodarczym (m.in. w

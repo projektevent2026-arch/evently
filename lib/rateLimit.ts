@@ -72,6 +72,23 @@ export const uploadUserLimit = new Ratelimit({
   prefix: "ratelimit:upload-user",
 })
 
+// 2026-12-30 (B6): zgłoszenia wydarzeń przez formularz gościa (/api/submit-event), po skrócie adresu IP.
+// Dwa okna naraz: 5 na godzinę (ktoś dodaje kilka imprez pod rząd) i 15 na dobę (nadal sporo dla
+// uczciwej osoby, a bot z jednego adresu nie zasypie kolejki moderacji). Turnstile odsiewa boty,
+// ten limit ogranicza człowieka, który wkleja spam ręcznie. Operatorzy komórkowi dzielą IP między
+// wielu ludzi, dlatego limity nie są ciaśniejsze.
+export const submitHourLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "1 h"),
+  prefix: "ratelimit:submit-hour",
+})
+
+export const submitDayLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(15, "1 d"),
+  prefix: "ratelimit:submit-day",
+})
+
 /** Adres IP wywołującego, z nagłówków, które Vercel realnie ustawia. */
 export function getClientIp(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for")
@@ -87,4 +104,4 @@ export function getClientIp(req: Request): string {
 export function hashKey(value: string): string {
   const secret = process.env.RATE_LIMIT_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY || "evently"
   return createHmac("sha256", secret).update(value).digest("hex").slice(0, 32)
-}
+}
