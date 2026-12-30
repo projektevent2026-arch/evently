@@ -143,6 +143,9 @@ function findDuplicates(list: any[]): Map<string, string> {
 export default function AdminPage() {
   const router = useRouter()
   const [events, setEvents] = useState<any[]>([])
+  // event_id -> e-mail kontaktowy zgłaszającego (tabela event_contacts, RLS: personel
+  // widzi wszystkie, organizator tylko swoje). Mapa osobno, bo events.* nie zawiera e-maila.
+  const [contactEmails, setContactEmails] = useState<Record<string, string>>({})
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [onlyMine, setOnlyMine] = useState(false)
   const [dateFrom, setDateFrom] = useState("")
@@ -180,6 +183,18 @@ export default function AdminPage() {
       .select("*, event_dates(date)")
       .order("start_date", { ascending: false })
     setEvents(data || [])
+
+    // E-mail zgłaszającego: osobne zapytanie, żeby brak dostępu/błąd nie psuł listy wydarzeń.
+    const { data: contacts, error: contactsError } = await supabase
+      .from("event_contacts")
+      .select("event_id, email")
+    if (contactsError) {
+      console.error("Nie udało się pobrać kontaktów:", contactsError.message)
+      return
+    }
+    const map: Record<string, string> = {}
+    for (const c of contacts || []) if (c.email) map[c.event_id] = c.email
+    setContactEmails(map)
   }
 
   const norm = (s: string) =>
@@ -614,6 +629,11 @@ export default function AdminPage() {
                       )}
                     </div>
                     <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 8 }}>🕐 Dodano: {fmtAdded(event.created_at)}</div>
+                    {contactEmails[event.id] && (
+                      <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 8 }}>
+                        ✉️ Kontakt: <a href={`mailto:${contactEmails[event.id]}`} style={{ color: "#2563eb" }}>{contactEmails[event.id]}</a>
+                      </div>
+                    )}
                   </div>
                   {event.deleted_at && (
                     <div style={{ fontSize: "0.8rem", color: "#ef4444", marginBottom: 8, fontWeight: 600 }}>
